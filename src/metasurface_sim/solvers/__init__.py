@@ -1,11 +1,13 @@
-"""Electromagnetic periodic metasurface solvers."""
+"""Electromagnetic periodic metasurface solvers (RWG EFIE-MoM, 2D/Anisotropic RCWA, 3D NGSolve FEM)."""
 
+from metasurface_sim.solvers.fem_ngsolve import HAS_NGSOLVE, solve_fem_ngsolve
 from metasurface_sim.solvers.multilayer_green import (
     MultilayerSpectralData,
     analytical_fresnel_slab,
     compute_multilayer_greens,
     passive_kz,
 )
+from metasurface_sim.solvers.rcwa import solve_rcwa
 from metasurface_sim.solvers.rwg_mom import (
     SimulationResult,
     build_floquet_indices,
@@ -15,6 +17,7 @@ from metasurface_sim.solvers.rwg_mom import (
 )
 
 __all__ = [
+    "HAS_NGSOLVE",
     "MultilayerSpectralData",
     "analytical_fresnel_slab",
     "compute_multilayer_greens",
@@ -24,4 +27,6 @@ __all__ = [
     "build_rwg_gram_matrix",
     "compute_rwg_fourier_matrices",
     "solve_rwg_mom",
+    "solve_rcwa",
+    "solve_fem_ngsolve",
 ]

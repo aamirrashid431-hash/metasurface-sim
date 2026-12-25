@@ -1,6 +1,7 @@
 """Parametric CAD primitives, multilayer stack models, and conformal RWG mesher."""
 
 from metasurface_sim.geometry.cad import (
+    DielectricInclusion,
     DielectricLayerSpec,
     LumpedPortSpec,
     MetasurfaceStack,
@@ -38,6 +39,7 @@ __all__ = [
     "difference",
     "LumpedPortSpec",
     "ViaSpec",
+    "DielectricInclusion",
     "DielectricLayerSpec",
     "PatternedPlane",
     "MetasurfaceStack",

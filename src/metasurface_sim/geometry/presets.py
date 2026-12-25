@@ -9,6 +9,7 @@ import numpy as np
 
 from metasurface_sim.constants import C0, ETA0
 from metasurface_sim.geometry.cad import (
+    DielectricInclusion,
     DielectricLayerSpec,
     LumpedPortSpec,
     MetasurfaceStack,
@@ -25,6 +26,7 @@ from metasurface_sim.geometry.cad import (
 )
 from metasurface_sim.materials import (
     PEC,
+    AnisotropicDielectric,
     ConstantDielectric,
     GrapheneKubo,
     LossyMetal,
@@ -368,9 +370,62 @@ def lu_2018_symmetry() -> MetasurfaceStack:
     )
 
 
+def all_dielectric_grating() -> MetasurfaceStack:
+    """Ungrounded 2D silicon all-dielectric Mie-resonator/pillar array (RCWA & 3D FEM benchmark)."""
+    return MetasurfaceStack(
+        name="all_dielectric_grating",
+        period_x_m=mm(10.0),
+        period_y_m=mm(10.0),
+        dielectric_layers=[
+            DielectricLayerSpec(
+                material=ConstantDielectric(name="Air", er=1.0, tan_d=0.0),
+                thickness_m=mm(3.5),
+                inclusions=[
+                    DielectricInclusion(
+                        geometry=rect(0.0, 0.0, mm(5.0), mm(5.0)),
+                        material=ConstantDielectric(name="Silicon", er=11.7, tan_d=0.0),
+                        label="si_pillar",
+                    )
+                ],
+            )
+        ],
+        planes=[],
+        has_ground_plane=False,
+        description="Ungrounded 2D lossless silicon square pillar array (all-dielectric Mie benchmark).",
+    )
+
+
+def anisotropic_slab() -> MetasurfaceStack:
+    """Biaxial diagonal-anisotropic dielectric slab (er_x=2.5, er_y=6.0, er_z=4.0) benchmark."""
+    return MetasurfaceStack(
+        name="anisotropic_slab",
+        period_x_m=mm(10.0),
+        period_y_m=mm(10.0),
+        dielectric_layers=[
+            DielectricLayerSpec(
+                material=AnisotropicDielectric(
+                    name="BiaxialCrystal",
+                    er_x=2.5,
+                    er_y=6.0,
+                    er_z=4.0,
+                    tan_d_x=0.0,
+                    tan_d_y=0.0,
+                    tan_d_z=0.0,
+                ),
+                thickness_m=mm(3.0),
+            )
+        ],
+        planes=[],
+        has_ground_plane=False,
+        description="Ungrounded biaxial anisotropic dielectric slab (birefringent R_xx != R_yy benchmark).",
+    )
+
+
 PRESET_REGISTRY: dict[str, PresetInfo] = {
     "bare_pec": PresetInfo("bare_pec", "Bare PEC Mirror", 5.0, 15.0, 11, bare_pec),
     "fresnel_slab": PresetInfo("fresnel_slab", "Lossless Fresnel Dielectric Slab", 5.0, 20.0, 16, fresnel_slab),
+    "anisotropic_slab": PresetInfo("anisotropic_slab", "Biaxial Anisotropic Dielectric Slab", 6.0, 16.0, 11, anisotropic_slab),
+    "all_dielectric_grating": PresetInfo("all_dielectric_grating", "All-Dielectric Silicon Pillar Array", 6.0, 16.0, 11, all_dielectric_grating),
     "salisbury_screen": PresetInfo("salisbury_screen", "Salisbury Screen (10 GHz)", 6.0, 14.0, 17, salisbury_screen),
     "free_resistive_sheet": PresetInfo("free_resistive_sheet", "Free-Standing Resistive Sheet (eta0/2)", 5.0, 15.0, 11, free_resistive_sheet),
     "symmetric_patch": PresetInfo("symmetric_patch", "C4 Symmetric Copper Patch on FR-4", 6.0, 14.0, 33, symmetric_patch),

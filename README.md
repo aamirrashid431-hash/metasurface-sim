@@ -1,41 +1,40 @@
 # metasurface-sim
 
-**Publication-grade Python electromagnetic simulator for benchmarking periodic microwave and terahertz metasurfaces.**
+**Publication-grade hybrid Python electromagnetic simulator for benchmarking periodic microwave and terahertz metasurfaces.**
 
-Built for independent verification of published metasurface absorbers, polarization converters, chiral/asymmetric transmitters, and tunable THz/microwave designs (`exp(+j*omega*t)` convention throughout).
+Built for independent verification of published metasurface absorbers, polarization converters, all-dielectric Mie/grating structures, chiral/asymmetric transmitters, and tunable THz/microwave designs (`exp(+j*omega*t)` convention throughout).
 
-## Features (Milestone 1)
+## Features (Milestones 1 & 2)
 
+- **Three Independent Periodic EM Solvers (Shared `SimulationResult` API):**
+  1. **Conformal Periodic RWG EFIE-MoM** (`solve_rwg_mom`): Numba-JIT closed-form triangle Fourier transforms + BLAS `ZGEMM` + exact multilayer spectral Green's function + native delta-gap lumped RLC/PIN/varactor ports + vertical vias.
+  2. **Enhanced 2D / Anisotropic RCWA** (`solve_rcwa`): Li's inverse Fourier factorization rule for patterned volumetric dielectrics, exact full-tensor diagonal anisotropy $(\varepsilon_{xx}, \varepsilon_{yy}, \varepsilon_{zz})$, overflow-safe Redheffer Star Product S-matrix cascade, and exact zero-thickness sheet-admittance S-matrices.
+  3. **3D Volumetric Periodic $H(\text{curl})$ FEM Cross-Validator** (`solve_fem_ngsolve`, optional `pip install metasurface-sim[fem]`): NGSolve Nédélec edge elements on true 3D periodic tetrahedral meshes with Bloch-shifted oblique incidence, extruded 3D `DielectricInclusion`s, PEC Dirichlet surfaces, and finite-impedance IBC sheets.
 - **Dispersive, Anisotropic & Tunable Material Library** (`metasurface_sim.materials`):
-  - Dielectrics: `ConstantDielectric`, causal wideband `DjordjevicSarkarDielectric` (FR-4/Rogers), `AnisotropicDielectric`, `TabulatedDielectric` (CSV).
-  - Conductors & Tunable Sheets: `PEC`, `ResistiveSheet`, exact finite-thickness `LossyMetal`, `DrudeMetal` (Au/Cu), Kubo-formula `GrapheneKubo` (intraband + interband), phase-change `VO2Model`, thermally tunable `InSbModel`.
-  - Lumped Circuit Elements: `LumpedLoad` (series/parallel SMD RLC, PIN diode ON/OFF, varactors).
-- **Declarative Shapely CAD & Conformal Periodic RWG Mesher** (`metasurface_sim.geometry`):
-  - Parametric primitives (`rect`, `circle`, `ring`, `square_ring`, `split_ring`, `cross`, `l_shape`, arbitrary polygons, boolean `union`/`difference`, rotations).
-  - Conformal GEOS Constrained Delaunay triangulation + Rivara longest-edge bisection with synchronized periodic-wall splits (zero staircasing on curves and diagonal strips) and collinear delta-gap lumped-port edge slicing.
-- **Exact Overflow-Safe Multilayer Periodic Spectral Dyadic Green's Function** (`metasurface_sim.solvers.multilayer_green`):
-  - Arbitrary $N$-layer dielectric stacks, arbitrary $M$ patterned planes (self and mutual coupling), oblique $(\theta, \phi)$ incidence, PEC/lossy ground plane or ungrounded transmissive stacks.
-- **Conformal Periodic RWG EFIE-MoM Solver** (`metasurface_sim.solvers.rwg_mom`):
-  - Numba-JIT closed-form triangle Fourier transforms + BLAS `ZGEMM` Galerkin assembly.
-  - Full $2\times 2$ specular Jones $R$ and $T$ matrices, higher-order propagating Floquet grating-lobe powers, $A_{\text{co}}$ vs. $A_{\text{true}}$, PCR, circular polarization & Axial Ratio, Asymmetric Transmission (AT), $u$-$v$ diagonal decomposition, passivity & reciprocity residuals, native delta-gap lumped ports, and vertical metallic vias.
+  - `ConstantDielectric`, causal `DjordjevicSarkarDielectric`, `AnisotropicDielectric`, `TabulatedDielectric`, `PEC`, `ResistiveSheet`, finite-thickness `LossyMetal`, `DrudeMetal`, Kubo `GrapheneKubo`, `VO2Model`, `InSbModel`, `LumpedLoad`.
+- **Quantitative Benchmark & Publication-Audit Harness** (`metasurface_sim.benchmark`):
+  - CST/HFSS Touchstone `.s2p` / `.s4p` reader & writer (`RI`/`MA`/`DB`), WebPlotDigitizer CSV loader, RMSE / MAE / Pearson $r$ / resonance peak shift ($\Delta f_{\text{res}}$), automated `A_co` vs. `A_true` cross-pol omission audit, mesh/harmonic convergence studies, and multi-solver cross-validation reports.
 
 ## Quick Start
 
 ```bash
-pip install -e .
+pip install -e ".[fem,dev]"
 msim list-presets
-msim run --preset salisbury_screen
-msim run --preset zhou_2019_wrcm --out zhou2019.csv
-msim material-info graphene --freq-ghz 1000
+msim run --preset zhou_2019_wrcm --solver rwg_mom --s2p-out zhou2019.s2p
+msim cross-validate --preset diagonal_cutwire --solvers rwg_mom,fem --metric pcr_x
+msim cross-validate --preset all_dielectric_grating --solvers rcwa,fem --metric abs_rxx
+msim converge --preset symmetric_patch --solver rwg_mom
 ```
 
 ```python
 import numpy as np
-from metasurface_sim import get_preset, solve_rwg_mom
+from metasurface_sim import cross_validate_solvers, get_preset
 
 stack = get_preset("diagonal_cutwire").builder()
-res = solve_rwg_mom(stack, np.linspace(6.0, 18.0, 37), n_harmonics=8)
-print(res.summary_dict())
+report = cross_validate_solvers(
+    stack, np.linspace(10.0, 14.0, 5), solvers=["rwg_mom", "fem"], metric="pcr_x"
+)
+print(report.to_markdown())
 ```
 
 ## License

@@ -191,11 +191,21 @@ class ViaSpec:
 
 
 @dataclass
+class DielectricInclusion:
+    """2D extruded dielectric or bulk-material inclusion embedded inside a DielectricLayerSpec."""
+
+    geometry: BaseGeometry
+    material: DielectricMaterial
+    label: str = "inclusion"
+
+
+@dataclass
 class DielectricLayerSpec:
-    """Single homogeneous dielectric spacer layer in the stack (ordered bottom -> top)."""
+    """Single homogeneous or patterned dielectric spacer layer in the stack (ordered bottom -> top)."""
 
     material: DielectricMaterial
     thickness_m: float
+    inclusions: list[DielectricInclusion] = field(default_factory=list)
 
 
 @dataclass

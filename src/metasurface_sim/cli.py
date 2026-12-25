@@ -10,8 +10,20 @@ import numpy as np
 from rich.console import Console
 from rich.table import Table
 
+from metasurface_sim.benchmark import (
+    audit_claimed_absorption_curve,
+    compare_curves,
+    cross_validate_solvers,
+    extract_metric_series,
+    load_digitized_csv,
+    load_touchstone,
+    run_convergence_study,
+    save_touchstone,
+)
 from metasurface_sim.geometry.presets import PRESET_REGISTRY, get_preset
 from metasurface_sim.materials import get_standard_conductor, get_standard_dielectric
+from metasurface_sim.solvers.fem_ngsolve import solve_fem_ngsolve
+from metasurface_sim.solvers.rcwa import solve_rcwa
 from metasurface_sim.solvers.rwg_mom import solve_rwg_mom
 
 console = Console()
@@ -43,16 +55,25 @@ def list_presets() -> None:
 
 @main.command("run")
 @click.option("--preset", required=True, help="Preset name (see `msim list-presets`).")
+@click.option(
+    "--solver",
+    type=click.Choice(["rwg_mom", "rcwa", "fem"], case_sensitive=False),
+    default="rwg_mom",
+    show_default=True,
+    help="Electromagnetic solver backend.",
+)
 @click.option("--f-min", type=float, default=None, help="Start frequency in GHz.")
 @click.option("--f-max", type=float, default=None, help="Stop frequency in GHz.")
 @click.option("--n-freqs", type=int, default=None, help="Number of frequency samples.")
 @click.option("--theta", type=float, default=0.0, show_default=True, help="Incidence polar angle (deg).")
 @click.option("--phi", type=float, default=0.0, show_default=True, help="Incidence azimuth angle (deg).")
-@click.option("--harmonics", type=int, default=8, show_default=True, help="Floquet truncation order M.")
-@click.option("--h-max-mm", type=float, default=None, help="Max triangle edge length in mm (overrides default P/12).")
+@click.option("--harmonics", type=int, default=8, show_default=True, help="Floquet truncation order M (MoM/RCWA).")
+@click.option("--h-max-mm", type=float, default=None, help="Max mesh edge length in mm (MoM/FEM).")
 @click.option("--out", type=click.Path(path_type=Path), default=None, help="Optional JSON/CSV output path.")
+@click.option("--s2p-out", type=click.Path(path_type=Path), default=None, help="Optional Touchstone .s2p/.s4p export path.")
 def run_preset(
     preset: str,
+    solver: str,
     f_min: float | None,
     f_max: float | None,
     n_freqs: int | None,
@@ -61,8 +82,9 @@ def run_preset(
     harmonics: int,
     h_max_mm: float | None,
     out: Path | None,
+    s2p_out: Path | None,
 ) -> None:
-    """Simulate a preset with the Conformal Periodic RWG EFIE-MoM solver."""
+    """Simulate a preset with RWG EFIE-MoM, 2D/Anisotropic RCWA, or 3D NGSolve FEM."""
     info = get_preset(preset)
     stack = info.builder()
     f0 = f_min if f_min is not None else info.default_f_min_ghz
@@ -70,25 +92,26 @@ def run_preset(
     nf = n_freqs if n_freqs is not None else info.default_n_freqs
     freqs = np.linspace(f0, f1, nf)
     h_max = h_max_mm * 1e-3 if h_max_mm is not None else None
+    solver_key = solver.lower()
 
     console.print(
-        f"[bold]Running RWG EFIE-MoM:[/bold] [cyan]{stack.name}[/cyan] "
-        f"({f0:g}–{f1:g} GHz, {nf} pts, theta={theta}°, phi={phi}°, M={harmonics})"
+        f"[bold]Running {solver_key.upper()}:[/bold] [cyan]{stack.name}[/cyan] "
+        f"({f0:g}–{f1:g} GHz, {nf} pts, theta={theta}°, phi={phi}°)"
     )
-    res = solve_rwg_mom(
-        stack,
-        freqs,
-        theta_deg=theta,
-        phi_deg=phi,
-        n_harmonics=harmonics,
-        h_max=h_max,
-    )
+    if solver_key == "rwg_mom":
+        res = solve_rwg_mom(
+            stack, freqs, theta_deg=theta, phi_deg=phi, n_harmonics=harmonics, h_max=h_max
+        )
+    elif solver_key == "rcwa":
+        res = solve_rcwa(stack, freqs, theta_deg=theta, phi_deg=phi, n_harmonics=harmonics)
+    else:
+        res = solve_fem_ngsolve(stack, freqs, theta_deg=theta, phi_deg=phi, maxh_m=h_max)
 
     summary = res.summary_dict()
-    table = Table(title=f"Simulation Summary — {stack.name}")
+    table = Table(title=f"Simulation Summary ({solver_key}) — {stack.name}")
     table.add_column("Metric", style="bold")
     table.add_column("Value", justify="right", style="green")
-    table.add_row("Mesh", f"{res.num_triangles} tris / {res.num_edges} RWG edges")
+    table.add_row("Mesh / DOF", f"{res.num_triangles} elems / {res.num_edges} DOF")
     table.add_row("Floquet Modes", f"{res.num_modes}")
     table.add_row("Runtime", f"{res.elapsed_s:.3f} s")
     table.add_row("Max A_co (x-pol)", f"{summary['max_a_co_x']:.4f}")
@@ -98,6 +121,10 @@ def run_preset(
     table.add_row("Max Passivity Violation", f"{res.max_passivity_violation:.3e}")
     table.add_row("Max Reciprocity Error", f"{res.max_reciprocity_error:.3e}")
     console.print(table)
+
+    if s2p_out is not None:
+        saved = save_touchstone(res, s2p_out)
+        console.print(f"[dim]Exported Touchstone S-parameters to {saved}[/dim]")
 
     if out is not None:
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -125,6 +152,7 @@ def run_preset(
             np.savetxt(out, arr, delimiter=",", header=header, comments="", fmt="%.6f")
         else:
             payload = {
+                "solver": solver_key,
                 "summary": summary,
                 "freqs_ghz": res.freqs_ghz.tolist(),
                 "a_co_x": res.a_co_x.tolist(),
@@ -139,6 +167,140 @@ def run_preset(
             }
             out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         console.print(f"[dim]Saved results to {out}[/dim]")
+
+
+@main.command("cross-validate")
+@click.option("--preset", required=True, help="Preset name to cross-validate.")
+@click.option(
+    "--solvers",
+    default="rwg_mom,rcwa",
+    show_default=True,
+    help="Comma-separated solvers (e.g. rwg_mom,rcwa,fem).",
+)
+@click.option("--metric", default="abs_rxx", show_default=True, help="Metric to compare.")
+@click.option("--n-freqs", type=int, default=7, show_default=True, help="Number of frequency points.")
+@click.option("--theta", type=float, default=0.0, show_default=True)
+@click.option("--tolerance", type=float, default=0.04, show_default=True, help="Pass/fail RMSE tolerance.")
+def cross_validate_cmd(
+    preset: str,
+    solvers: str,
+    metric: str,
+    n_freqs: int,
+    theta: float,
+    tolerance: float,
+) -> None:
+    """Cross-validate multiple independent EM solvers on the same metasurface preset."""
+    info = get_preset(preset)
+    stack = info.builder()
+    freqs = np.linspace(info.default_f_min_ghz, info.default_f_max_ghz, n_freqs)
+    solver_list = [s.strip().lower() for s in solvers.split(",") if s.strip()]
+
+    report = cross_validate_solvers(
+        stack,
+        freqs,
+        solvers=solver_list,  # type: ignore[arg-type]
+        metric=metric,
+        theta_deg=theta,
+        tolerance_rmse=tolerance,
+    )
+
+    table = Table(title=f"Cross-Solver Validation — {stack.name} ({metric})")
+    table.add_column("Pair", style="cyan")
+    table.add_column("RMSE", justify="right")
+    table.add_column("Max Err", justify="right")
+    table.add_column("Pearson r", justify="right")
+    table.add_column("Peak Shift", justify="right")
+    table.add_column("Status", justify="center")
+    for c in report.comparisons:
+        status = "[green]PASS[/green]" if c.passed else "[red]FAIL[/red]"
+        table.add_row(
+            f"{c.label_sim} vs {c.label_ref}",
+            f"{c.rmse:.4f}",
+            f"{c.max_abs_error:.4f}",
+            f"{c.pearson_r:.4f}",
+            f"{c.peak_shift_pct:.2f}%",
+            status,
+        )
+    console.print(table)
+
+
+@main.command("benchmark")
+@click.option("--preset", required=True, help="Preset name to simulate.")
+@click.option("--ref", "ref_path", required=True, type=click.Path(exists=True, path_type=Path), help="Reference .s2p/.s4p or CSV file.")
+@click.option("--solver", type=click.Choice(["rwg_mom", "rcwa", "fem"], case_sensitive=False), default="rwg_mom", show_default=True)
+@click.option("--metric", default="a_true_x", show_default=True, help="Metric to compare.")
+@click.option("--audit-absorption", is_flag=True, help="Also check whether reference CSV matches naive A_co instead of A_true.")
+def benchmark_cmd(
+    preset: str,
+    ref_path: Path,
+    solver: str,
+    metric: str,
+    audit_absorption: bool,
+) -> None:
+    """Compare simulated preset against a CST/HFSS Touchstone (.s2p/.s4p) or digitized paper CSV."""
+    info = get_preset(preset)
+    stack = info.builder()
+    ext = ref_path.suffix.lower()
+
+    if ext in (".s2p", ".s4p"):
+        ts = load_touchstone(ref_path)
+        freqs = ts.freqs_ghz
+        jones = ts.to_jones_dict()
+        if metric in ("abs_rxx", "abs_ryx", "abs_rxy", "abs_ryy", "abs_txx", "abs_tyx"):
+            key = metric.replace("abs_", "")
+            ref_vals = np.abs(jones[key[0] + "_" + key[1:]])
+        elif metric in jones:
+            ref_vals = np.asarray(jones[metric], dtype=np.float64)
+        else:
+            raise click.ClickException(f"Metric {metric!r} not available from Touchstone file.")
+    else:
+        freqs, ref_vals = load_digitized_csv(ref_path)
+
+    if solver == "rwg_mom":
+        res = solve_rwg_mom(stack, freqs)
+    elif solver == "rcwa":
+        res = solve_rcwa(stack, freqs)
+    else:
+        res = solve_fem_ngsolve(stack, freqs)
+
+    if audit_absorption:
+        audit = audit_claimed_absorption_curve(res, freqs, ref_vals)
+        console.print(f"[bold]Paper Absorption Audit:[/bold] {audit.verdict}")
+        return
+
+    sim_vals = extract_metric_series(res, metric)
+    cmp_res = compare_curves(freqs, sim_vals, freqs, ref_vals, label_sim=solver, label_ref=ref_path.name, metric=metric)
+    console.print_json(data=cmp_res.to_dict())
+
+
+@main.command("converge")
+@click.option("--preset", required=True, help="Preset name.")
+@click.option("--solver", type=click.Choice(["rwg_mom", "rcwa", "fem"], case_sensitive=False), default="rwg_mom", show_default=True)
+@click.option("--metric", default="abs_rxx", show_default=True)
+@click.option("--n-freqs", type=int, default=7, show_default=True)
+def converge_cmd(preset: str, solver: str, metric: str, n_freqs: int) -> None:
+    """Run an automated harmonic or mesh convergence study."""
+    info = get_preset(preset)
+    stack = info.builder()
+    freqs = np.linspace(info.default_f_min_ghz, info.default_f_max_ghz, n_freqs)
+    rep = run_convergence_study(stack, freqs, solver=solver.lower(), metric=metric)  # type: ignore[arg-type]
+
+    table = Table(title=f"Convergence Study ({solver}) — {stack.name} ({metric})")
+    table.add_column("Parameter", style="cyan")
+    table.add_column("DOF / Modes", justify="right")
+    table.add_column("Runtime (s)", justify="right")
+    table.add_column("ΔRMSE vs Prev", justify="right")
+    table.add_column("ΔMax vs Prev", justify="right")
+    for s in rep.steps:
+        table.add_row(
+            f"{s.parameter_name}={s.parameter_value}",
+            str(s.num_dof),
+            f"{s.elapsed_s:.3f}",
+            "—" if s.delta_rmse_vs_prev is None else f"{s.delta_rmse_vs_prev:.4f}",
+            "—" if s.delta_max_vs_prev is None else f"{s.delta_max_vs_prev:.4f}",
+        )
+    console.print(table)
+    console.print(f"Converged (<= {rep.tolerance}): [bold]{rep.converged}[/bold]")
 
 
 @main.command("material-info")

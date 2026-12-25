@@ -1,7 +1,24 @@
 """metasurface-sim: Publication-grade periodic metasurface electromagnetic simulator."""
 
+from metasurface_sim.benchmark import (
+    ConvergenceReport,
+    ConvergenceStep,
+    CrossValidationReport,
+    CurveComparison,
+    PaperAuditResult,
+    TouchstoneData,
+    audit_claimed_absorption_curve,
+    compare_curves,
+    cross_validate_solvers,
+    extract_metric_series,
+    load_digitized_csv,
+    load_touchstone,
+    run_convergence_study,
+    save_touchstone,
+)
 from metasurface_sim.constants import C0, EPS0, ETA0, MU0, Y0
 from metasurface_sim.geometry.cad import (
+    DielectricInclusion,
     DielectricLayerSpec,
     LumpedPortSpec,
     MetasurfaceStack,
@@ -41,14 +58,16 @@ from metasurface_sim.materials import (
     get_standard_conductor,
     get_standard_dielectric,
 )
+from metasurface_sim.solvers.fem_ngsolve import HAS_NGSOLVE, solve_fem_ngsolve
 from metasurface_sim.solvers.multilayer_green import (
     MultilayerSpectralData,
     analytical_fresnel_slab,
     compute_multilayer_greens,
 )
+from metasurface_sim.solvers.rcwa import solve_rcwa
 from metasurface_sim.solvers.rwg_mom import SimulationResult, solve_rwg_mom
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "__version__",
@@ -90,6 +109,7 @@ __all__ = [
     "difference",
     "LumpedPortSpec",
     "ViaSpec",
+    "DielectricInclusion",
     "DielectricLayerSpec",
     "PatternedPlane",
     "MetasurfaceStack",
@@ -99,9 +119,27 @@ __all__ = [
     "get_preset",
     "default_freq_grid",
     # Solvers
+    "HAS_NGSOLVE",
     "MultilayerSpectralData",
     "analytical_fresnel_slab",
     "compute_multilayer_greens",
     "SimulationResult",
     "solve_rwg_mom",
+    "solve_rcwa",
+    "solve_fem_ngsolve",
+    # Benchmark & Cross-Validation
+    "TouchstoneData",
+    "CurveComparison",
+    "PaperAuditResult",
+    "ConvergenceStep",
+    "ConvergenceReport",
+    "CrossValidationReport",
+    "load_touchstone",
+    "save_touchstone",
+    "load_digitized_csv",
+    "extract_metric_series",
+    "compare_curves",
+    "audit_claimed_absorption_curve",
+    "run_convergence_study",
+    "cross_validate_solvers",
 ]
