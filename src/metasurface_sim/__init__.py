@@ -1,0 +1,107 @@
+"""metasurface-sim: Publication-grade periodic metasurface electromagnetic simulator."""
+
+from metasurface_sim.constants import C0, EPS0, ETA0, MU0, Y0
+from metasurface_sim.geometry.cad import (
+    DielectricLayerSpec,
+    LumpedPortSpec,
+    MetasurfaceStack,
+    PatternedPlane,
+    ViaSpec,
+    circle,
+    cross,
+    difference,
+    l_shape,
+    mm,
+    nm,
+    polygon,
+    rect,
+    ring,
+    split_ring,
+    square_ring,
+    um,
+    union,
+)
+from metasurface_sim.geometry.mesher import RWGMesh, mesh_patterned_plane
+from metasurface_sim.geometry.presets import PRESET_REGISTRY, default_freq_grid, get_preset
+from metasurface_sim.materials import (
+    PEC,
+    AnisotropicDielectric,
+    ConductorMaterial,
+    ConstantDielectric,
+    DielectricMaterial,
+    DjordjevicSarkarDielectric,
+    DrudeMetal,
+    GrapheneKubo,
+    InSbModel,
+    LossyMetal,
+    LumpedLoad,
+    ResistiveSheet,
+    TabulatedDielectric,
+    VO2Model,
+    get_standard_conductor,
+    get_standard_dielectric,
+)
+from metasurface_sim.solvers.multilayer_green import (
+    MultilayerSpectralData,
+    analytical_fresnel_slab,
+    compute_multilayer_greens,
+)
+from metasurface_sim.solvers.rwg_mom import SimulationResult, solve_rwg_mom
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "__version__",
+    "C0",
+    "EPS0",
+    "ETA0",
+    "MU0",
+    "Y0",
+    # Materials
+    "DielectricMaterial",
+    "ConstantDielectric",
+    "DjordjevicSarkarDielectric",
+    "AnisotropicDielectric",
+    "TabulatedDielectric",
+    "ConductorMaterial",
+    "PEC",
+    "ResistiveSheet",
+    "LossyMetal",
+    "DrudeMetal",
+    "GrapheneKubo",
+    "VO2Model",
+    "InSbModel",
+    "LumpedLoad",
+    "get_standard_dielectric",
+    "get_standard_conductor",
+    # CAD & Meshing
+    "mm",
+    "um",
+    "nm",
+    "rect",
+    "circle",
+    "ring",
+    "square_ring",
+    "split_ring",
+    "cross",
+    "l_shape",
+    "polygon",
+    "union",
+    "difference",
+    "LumpedPortSpec",
+    "ViaSpec",
+    "DielectricLayerSpec",
+    "PatternedPlane",
+    "MetasurfaceStack",
+    "RWGMesh",
+    "mesh_patterned_plane",
+    "PRESET_REGISTRY",
+    "get_preset",
+    "default_freq_grid",
+    # Solvers
+    "MultilayerSpectralData",
+    "analytical_fresnel_slab",
+    "compute_multilayer_greens",
+    "SimulationResult",
+    "solve_rwg_mom",
+]

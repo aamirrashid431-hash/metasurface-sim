@@ -1,0 +1,47 @@
+"""Parametric CAD primitives, multilayer stack models, and conformal RWG mesher."""
+
+from metasurface_sim.geometry.cad import (
+    DielectricLayerSpec,
+    LumpedPortSpec,
+    MetasurfaceStack,
+    PatternedPlane,
+    ViaSpec,
+    circle,
+    cross,
+    difference,
+    l_shape,
+    mm,
+    nm,
+    polygon,
+    rect,
+    ring,
+    split_ring,
+    square_ring,
+    um,
+    union,
+)
+from metasurface_sim.geometry.mesher import LumpedPortBinding, RWGMesh, mesh_patterned_plane
+
+__all__ = [
+    "mm",
+    "um",
+    "nm",
+    "rect",
+    "circle",
+    "ring",
+    "square_ring",
+    "split_ring",
+    "cross",
+    "l_shape",
+    "polygon",
+    "union",
+    "difference",
+    "LumpedPortSpec",
+    "ViaSpec",
+    "DielectricLayerSpec",
+    "PatternedPlane",
+    "MetasurfaceStack",
+    "LumpedPortBinding",
+    "RWGMesh",
+    "mesh_patterned_plane",
+]
