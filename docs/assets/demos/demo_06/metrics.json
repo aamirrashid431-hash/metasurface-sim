@@ -1,0 +1,26 @@
+{
+  "fill_fraction": 0.2798,
+  "symmetry": {
+    "c4_iou": 0.87,
+    "mirror_x_iou": 0.87,
+    "mirror_y_iou": 0.87,
+    "diag_iou": 1.0,
+    "cross_pol_risk": "HIGH"
+  },
+  "simulation": {
+    "stack_name": "traced_figure1_srr",
+    "theta_deg": 0.0,
+    "phi_deg": 0.0,
+    "num_freqs": 34,
+    "num_edges": 126,
+    "num_triangles": 102,
+    "num_modes": 441,
+    "elapsed_s": 0.5666,
+    "max_a_co_x": 0.9829942711900201,
+    "max_a_true_x": 0.5602326950579184,
+    "max_pcr_x": 0.9776431656303047,
+    "max_at_lin_x": 0.0,
+    "max_passivity_violation": 0.0,
+    "max_reciprocity_error": 2.062066751764425e-15
+  }
+}

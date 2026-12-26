@@ -1,0 +1,34 @@
+{
+  "tuning_curve": [
+    {
+      "mu_c_ev": 0.2,
+      "peak_a_true": 0.6611,
+      "peak_freq_thz": 0.875
+    },
+    {
+      "mu_c_ev": 0.3,
+      "peak_a_true": 0.9214,
+      "peak_freq_thz": 0.95
+    },
+    {
+      "mu_c_ev": 0.4,
+      "peak_a_true": 0.9795,
+      "peak_freq_thz": 1.025
+    },
+    {
+      "mu_c_ev": 0.5,
+      "peak_a_true": 0.966,
+      "peak_freq_thz": 1.1
+    },
+    {
+      "mu_c_ev": 0.6,
+      "peak_a_true": 0.9085,
+      "peak_freq_thz": 1.175
+    },
+    {
+      "mu_c_ev": 0.7,
+      "peak_a_true": 0.821,
+      "peak_freq_thz": 1.25
+    }
+  ]
+}

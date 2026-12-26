@@ -1,0 +1,99 @@
+{
+  "summary": {
+    "stack_name": "resistor_loaded_absorber",
+    "theta_deg": 0.0,
+    "phi_deg": 0.0,
+    "num_freqs": 37,
+    "num_edges": 56,
+    "num_triangles": 56,
+    "num_modes": 441,
+    "elapsed_s": 0.4666,
+    "max_a_co_x": 0.9976567847609168,
+    "max_a_true_x": 0.9976567847609168,
+    "max_pcr_x": 3.9273126506965127e-28,
+    "max_at_lin_x": 0.0,
+    "max_passivity_violation": 0.0,
+    "max_reciprocity_error": 5.157665137609819e-16
+  },
+  "max_loss_balance_err": 1.1102230246251565e-15,
+  "rozanov": {
+    "actual_thickness_mm": 3.5,
+    "d_min_true_mm": 1.5747,
+    "d_min_co_mm": 1.5747,
+    "efficiency_true": 0.4499,
+    "efficiency_co": 0.4499,
+    "violates_rozanov_true": false,
+    "violates_rozanov_co": false,
+    "mu_static": 1.0,
+    "f_min_ghz": 4.0,
+    "f_max_ghz": 16.0
+  },
+  "rlc_fit": {
+    "branches": [
+      {
+        "r_ohm": 198.981,
+        "l_nh": 2.5616,
+        "c_pf": 0.03579,
+        "f_res_ghz": 16.6212
+      }
+    ],
+    "complex_rmse": 0.01208,
+    "mag_rmse": 0.00965
+  },
+  "bandwidth_vs_r": [
+    {
+      "param": 0.0,
+      "max_val": 2.886579864025404e-15,
+      "f_peak_ghz": 12.5,
+      "f_lo_ghz": NaN,
+      "f_hi_ghz": NaN,
+      "bw_ghz": 0.0,
+      "fbw_pct": 0.0
+    },
+    {
+      "param": 50.0,
+      "max_val": 0.7958005523288737,
+      "f_peak_ghz": 10.5,
+      "f_lo_ghz": NaN,
+      "f_hi_ghz": NaN,
+      "bw_ghz": 0.0,
+      "fbw_pct": 0.0
+    },
+    {
+      "param": 100.0,
+      "max_val": 0.9645716471845137,
+      "f_peak_ghz": 11.0,
+      "f_lo_ghz": 10.0,
+      "f_hi_ghz": 12.5,
+      "bw_ghz": 2.5,
+      "fbw_pct": 22.22222222222222
+    },
+    {
+      "param": 150.0,
+      "max_val": 0.9942369359455465,
+      "f_peak_ghz": 11.5,
+      "f_lo_ghz": 10.0,
+      "f_hi_ghz": 15.0,
+      "bw_ghz": 5.0,
+      "fbw_pct": 40.0
+    },
+    {
+      "param": 250.0,
+      "max_val": 0.9930579296307046,
+      "f_peak_ghz": 14.0,
+      "f_lo_ghz": 11.0,
+      "f_hi_ghz": 16.0,
+      "bw_ghz": 5.0,
+      "fbw_pct": 37.03703703703704
+    },
+    {
+      "param": 400.0,
+      "max_val": 0.9427179746968671,
+      "f_peak_ghz": 15.5,
+      "f_lo_ghz": 13.5,
+      "f_hi_ghz": 16.0,
+      "bw_ghz": 2.5,
+      "fbw_pct": 16.949152542372882
+    }
+  ]
+}

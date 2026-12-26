@@ -1,0 +1,59 @@
+{
+  "salisbury_3way": [
+    {
+      "label_sim": "rwg_mom",
+      "label_ref": "rcwa",
+      "metric": "a_true_x",
+      "n_overlap_points": 9,
+      "rmse": 0.0,
+      "mae": 0.0,
+      "max_abs_error": 0.0,
+      "pearson_r": 1.0,
+      "peak_freq_sim_ghz": 10.0,
+      "peak_freq_ref_ghz": 10.0,
+      "peak_shift_ghz": 0.0,
+      "peak_shift_pct": 0.0,
+      "passed": true,
+      "tolerance_rmse": 0.01
+    },
+    {
+      "label_sim": "rwg_mom",
+      "label_ref": "fem",
+      "metric": "a_true_x",
+      "n_overlap_points": 9,
+      "rmse": 1.6e-05,
+      "mae": 7e-06,
+      "max_abs_error": 4.6e-05,
+      "pearson_r": 1.0,
+      "peak_freq_sim_ghz": 10.0,
+      "peak_freq_ref_ghz": 10.0,
+      "peak_shift_ghz": 0.0,
+      "peak_shift_pct": 0.0,
+      "passed": true,
+      "tolerance_rmse": 0.01
+    },
+    {
+      "label_sim": "rcwa",
+      "label_ref": "fem",
+      "metric": "a_true_x",
+      "n_overlap_points": 9,
+      "rmse": 1.6e-05,
+      "mae": 7e-06,
+      "max_abs_error": 4.6e-05,
+      "pearson_r": 1.0,
+      "peak_freq_sim_ghz": 10.0,
+      "peak_freq_ref_ghz": 10.0,
+      "peak_shift_ghz": 0.0,
+      "peak_shift_pct": 0.0,
+      "passed": true,
+      "tolerance_rmse": 0.01
+    }
+  ],
+  "free_sheet": {
+    "r_xx_real": -0.5,
+    "t_xx_real": 0.5,
+    "a_true_x": 0.5
+  },
+  "nrw_max_err_eps": 3.748647122126465e-15,
+  "nrw_max_err_mu": 1.1008416159425652e-15
+}
