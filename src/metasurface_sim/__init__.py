@@ -1,5 +1,20 @@
 """metasurface-sim: Publication-grade periodic metasurface electromagnetic simulator."""
 
+from metasurface_sim.analysis import (
+    EffectiveParameters,
+    NearFieldMap,
+    PowerLossBreakdown,
+    RLCBranch,
+    RLCEquivalentCircuit,
+    RozanovReport,
+    SurfaceCurrentMap,
+    compute_power_loss_breakdown,
+    compute_rozanov_bound,
+    fit_rlc_equivalent_circuit,
+    reconstruct_surface_currents,
+    reconstruct_tangential_e_field,
+    retrieve_effective_parameters,
+)
 from metasurface_sim.benchmark import (
     ConvergenceReport,
     ConvergenceStep,
@@ -58,6 +73,17 @@ from metasurface_sim.materials import (
     get_standard_conductor,
     get_standard_dielectric,
 )
+from metasurface_sim.plotting import (
+    apply_ieee_style,
+    plot_cross_validation,
+    plot_effective_parameters,
+    plot_near_field_map,
+    plot_parametric_heatmap,
+    plot_power_loss_breakdown,
+    plot_reflection_absorption,
+    plot_rlc_fit,
+    plot_surface_current_map,
+)
 from metasurface_sim.solvers.fem_ngsolve import HAS_NGSOLVE, solve_fem_ngsolve
 from metasurface_sim.solvers.multilayer_green import (
     MultilayerSpectralData,
@@ -66,8 +92,13 @@ from metasurface_sim.solvers.multilayer_green import (
 )
 from metasurface_sim.solvers.rcwa import solve_rcwa
 from metasurface_sim.solvers.rwg_mom import SimulationResult, solve_rwg_mom
+from metasurface_sim.sweep import (
+    ParametricSweepResult,
+    run_angular_sweep,
+    run_parametric_sweep,
+)
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "__version__",
@@ -142,4 +173,32 @@ __all__ = [
     "audit_claimed_absorption_curve",
     "run_convergence_study",
     "cross_validate_solvers",
+    # Analysis & Post-Processing
+    "EffectiveParameters",
+    "RozanovReport",
+    "PowerLossBreakdown",
+    "SurfaceCurrentMap",
+    "NearFieldMap",
+    "RLCBranch",
+    "RLCEquivalentCircuit",
+    "retrieve_effective_parameters",
+    "compute_rozanov_bound",
+    "compute_power_loss_breakdown",
+    "reconstruct_surface_currents",
+    "reconstruct_tangential_e_field",
+    "fit_rlc_equivalent_circuit",
+    # Sweeps
+    "ParametricSweepResult",
+    "run_parametric_sweep",
+    "run_angular_sweep",
+    # Publication Plotting
+    "apply_ieee_style",
+    "plot_reflection_absorption",
+    "plot_effective_parameters",
+    "plot_power_loss_breakdown",
+    "plot_surface_current_map",
+    "plot_near_field_map",
+    "plot_parametric_heatmap",
+    "plot_rlc_fit",
+    "plot_cross_validation",
 ]

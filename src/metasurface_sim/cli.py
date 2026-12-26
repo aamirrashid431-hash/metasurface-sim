@@ -303,6 +303,122 @@ def converge_cmd(preset: str, solver: str, metric: str, n_freqs: int) -> None:
     console.print(f"Converged (<= {rep.tolerance}): [bold]{rep.converged}[/bold]")
 
 
+@main.command("analyze")
+@click.option("--preset", required=True, help="Preset name to simulate and analyze.")
+@click.option("--f-min", type=float, default=None, help="Start frequency (GHz).")
+@click.option("--f-max", type=float, default=None, help="Stop frequency (GHz).")
+@click.option("--n-freqs", type=int, default=25, show_default=True, help="Number of frequency points.")
+@click.option("--harmonics", type=int, default=8, show_default=True)
+@click.option("--rlc-branches", type=int, default=1, show_default=True, help="Number of RLC branches to fit.")
+@click.option("--out-dir", type=click.Path(path_type=Path), required=True, help="Directory for figures & JSON report.")
+def analyze_cmd(
+    preset: str,
+    f_min: float | None,
+    f_max: float | None,
+    n_freqs: int,
+    harmonics: int,
+    rlc_branches: int,
+    out_dir: Path,
+) -> None:
+    """Run full physics post-processing (NRW/impedance, Rozanov, power-loss, currents, RLC fit) and export IEEE figures."""
+    import matplotlib.pyplot as plt
+
+    from metasurface_sim.analysis import (
+        compute_power_loss_breakdown,
+        compute_rozanov_bound,
+        fit_rlc_equivalent_circuit,
+        reconstruct_surface_currents,
+        retrieve_effective_parameters,
+    )
+    from metasurface_sim.plotting import (
+        plot_effective_parameters,
+        plot_power_loss_breakdown,
+        plot_reflection_absorption,
+        plot_rlc_fit,
+        plot_surface_current_map,
+    )
+
+    info = get_preset(preset)
+    stack = info.builder()
+    f0 = f_min if f_min is not None else info.default_f_min_ghz
+    f1 = f_max if f_max is not None else info.default_f_max_ghz
+    freqs = np.linspace(f0, f1, n_freqs)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    res = solve_rwg_mom(stack, freqs, n_harmonics=harmonics, store_currents=True)
+    report: dict[str, object] = {"summary": res.summary_dict()}
+
+    fig, _ = plot_reflection_absorption(res, out_path=out_dir / "fig_scattering_absorption.png", title=stack.name)
+    plt.close(fig)
+
+    d_tot = stack.total_thickness_m
+    if d_tot > 0.0:
+        eff = retrieve_effective_parameters(res, thickness_m=d_tot)
+        fig, _ = plot_effective_parameters(eff, out_path=out_dir / "fig_effective_params.png")
+        plt.close(fig)
+
+        if stack.has_ground_plane:
+            roz = compute_rozanov_bound(res, actual_thickness_m=d_tot)
+            report["rozanov"] = roz.to_dict()
+
+    if res.num_edges > 0:
+        loss = compute_power_loss_breakdown(stack, res)
+        fig, _ = plot_power_loss_breakdown(loss, out_path=out_dir / "fig_power_loss.png")
+        plt.close(fig)
+        report["power_loss_peak"] = {
+            "max_sheets": round(float(np.max(loss.a_sheets_sum)), 4),
+            "max_lumped": round(float(np.max(loss.a_lumped_sum)), 4),
+            "max_diel_ground": round(float(np.max(loss.a_dielectric_and_ground)), 4),
+        }
+
+        peak_fi = int(np.argmax(res.a_co_x))
+        cmap = reconstruct_surface_currents(stack, res, freq_idx=peak_fi, plane_index=0)
+        fig, _ = plot_surface_current_map(stack, cmap, res, out_path=out_dir / "fig_surface_current.png")
+        plt.close(fig)
+
+    if stack.has_ground_plane and len(stack.dielectric_layers) > 0:
+        rlc = fit_rlc_equivalent_circuit(stack, res, n_branches=rlc_branches)
+        report["rlc_circuit"] = rlc.to_dict()
+        fig, _ = plot_rlc_fit(rlc, out_path=out_dir / "fig_rlc_fit.png")
+        plt.close(fig)
+
+    (out_dir / "analysis_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    console.print(f"[green]Analysis complete.[/green] Artifacts saved to [cyan]{out_dir}[/cyan]")
+    console.print_json(data=report)
+
+
+@main.command("sweep-angle")
+@click.option("--preset", required=True, help="Preset name.")
+@click.option("--thetas", default="0,15,30,45,60", show_default=True, help="Comma-separated polar angles (deg).")
+@click.option("--metric", default="a_true_x", show_default=True, help="Metric for heatmap & CSV.")
+@click.option("--n-freqs", type=int, default=15, show_default=True)
+@click.option("--out-dir", type=click.Path(path_type=Path), required=True, help="Directory for sweep outputs.")
+def sweep_angle_cmd(
+    preset: str,
+    thetas: str,
+    metric: str,
+    n_freqs: int,
+    out_dir: Path,
+) -> None:
+    """Run an oblique-incidence angular stability sweep and export heatmap + CSV."""
+    import matplotlib.pyplot as plt
+
+    from metasurface_sim.plotting import plot_parametric_heatmap
+    from metasurface_sim.sweep import run_angular_sweep
+
+    info = get_preset(preset)
+    stack = info.builder()
+    freqs = np.linspace(info.default_f_min_ghz, info.default_f_max_ghz, n_freqs)
+    theta_vals = [float(x.strip()) for x in thetas.split(",") if x.strip()]
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    sw = run_angular_sweep(stack, freqs, thetas_deg=theta_vals, solver="rwg_mom", solver_kwargs={"n_harmonics": 6})
+    sw.save_csv(out_dir / f"angular_sweep_{metric}.csv", metric=metric)
+    fig, _ = plot_parametric_heatmap(sw, metric=metric, out_path=out_dir / f"fig_angular_{metric}.png")
+    plt.close(fig)
+    console.print(f"[green]Angular sweep complete[/green] ({sw.elapsed_s:.2f} s) -> [cyan]{out_dir}[/cyan]")
+
+
 @main.command("material-info")
 @click.argument("name")
 @click.option("--freq-ghz", type=float, default=10.0, show_default=True)

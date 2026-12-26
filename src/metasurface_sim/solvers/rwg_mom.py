@@ -480,7 +480,7 @@ def solve_rwg_mom(
     *,
     theta_deg: float = 0.0,
     phi_deg: float = 0.0,
-    n_harmonics: int = 8,
+    n_harmonics: int | None = None,
     h_max: float | None = None,
     store_currents: bool = False,
 ) -> SimulationResult:
@@ -496,8 +496,10 @@ def solve_rwg_mom(
         Polar incidence angle from +z normal in degrees (0 <= theta < 89).
     phi_deg : float
         Azimuthal incidence angle in degrees.
-    n_harmonics : int
+    n_harmonics : int | None
         Floquet truncation order M; uses (2*M + 1)^2 spatial harmonics.
+        If None, automatically selects M >= 8 satisfying the spectral-domain MoM
+        relative convergence condition ((2*M + 1)^2 >= 3 * max_plane_edges).
     h_max : float | None
         Maximum conformal triangle edge length in meters (default: max(Px, Py) / 12).
     store_currents : bool
@@ -540,10 +542,18 @@ def solve_rwg_mom(
     edge_offsets: list[int] = []
     total_edges = 0
     total_tris = 0
+    max_plane_edges = 0
     for msh in meshes:
         edge_offsets.append(total_edges)
         total_edges += msh.num_edges
         total_tris += msh.num_triangles
+        max_plane_edges = max(max_plane_edges, msh.num_edges)
+
+    if n_harmonics is None:
+        # Enforce spectral relative convergence: (2*M+1)^2 >= 3 * max_plane_edges, clamped to [8, 18]
+        min_modes = max(289, 3 * max_plane_edges)
+        m_auto = int(math.ceil(0.5 * (math.sqrt(min_modes) - 1.0)))
+        n_harmonics = max(8, min(18, m_auto))
 
     # Precompute lumped-port coupling vectors per plane
     plane_lumped_vecs = [build_lumped_port_vectors(msh) for msh in meshes]
