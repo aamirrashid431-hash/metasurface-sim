@@ -419,6 +419,110 @@ def sweep_angle_cmd(
     console.print(f"[green]Angular sweep complete[/green] ({sw.elapsed_s:.2f} s) -> [cyan]{out_dir}[/cyan]")
 
 
+@main.command("trace-image")
+@click.argument("image_path", type=click.Path(exists=True, path_type=Path))
+@click.option("--px-mm", type=float, required=True, help="Unit-cell period Px in mm.")
+@click.option("--py-mm", type=float, default=None, help="Unit-cell period Py in mm (defaults to Px).")
+@click.option(
+    "--mode",
+    type=click.Choice(["auto", "dark", "light", "hsv_gold"], case_sensitive=False),
+    default="auto",
+    show_default=True,
+)
+@click.option("--er", type=float, default=4.3, show_default=True, help="Substrate relative permittivity.")
+@click.option("--tan-d", type=float, default=0.025, show_default=True, help="Substrate loss tangent.")
+@click.option("--thickness-mm", type=float, default=1.6, show_default=True, help="Substrate thickness in mm.")
+@click.option("--f-min", type=float, default=4.0, show_default=True)
+@click.option("--f-max", type=float, default=16.0, show_default=True)
+@click.option("--n-freqs", type=int, default=25, show_default=True)
+@click.option("--out-dir", type=click.Path(path_type=Path), required=True)
+def trace_image_cmd(
+    image_path: Path,
+    px_mm: float,
+    py_mm: float | None,
+    mode: str,
+    er: float,
+    tan_d: float,
+    thickness_mm: float,
+    f_min: float,
+    f_max: float,
+    n_freqs: int,
+    out_dir: Path,
+) -> None:
+    """Trace a Figure 1 unit-cell image, check symmetry, simulate with RWG EFIE-MoM, and export CAD."""
+    import matplotlib.pyplot as plt
+
+    from metasurface_sim.geometry.cad import DielectricLayerSpec, MetasurfaceStack, PatternedPlane, mm
+    from metasurface_sim.io import export_cst_vba, export_dxf, export_hfss_pyaedt, trace_unit_cell_image
+    from metasurface_sim.materials import ConstantDielectric, LossyMetal
+    from metasurface_sim.plotting import plot_reflection_absorption
+
+    py_v = py_mm if py_mm is not None else px_mm
+    out_dir.mkdir(parents=True, exist_ok=True)
+    traced = trace_unit_cell_image(image_path, mm(px_mm), mm(py_v), mode=mode.lower())  # type: ignore[arg-type]
+    traced.save_overlay_preview(out_dir / "traced_overlay.png")
+    export_dxf(traced.geometry, out_dir / "traced_unit_cell.dxf", unit="mm")
+
+    stack = MetasurfaceStack(
+        name=image_path.stem,
+        period_x_m=mm(px_mm),
+        period_y_m=mm(py_v),
+        dielectric_layers=[
+            DielectricLayerSpec(material=ConstantDielectric(name="Substrate", er=er, tan_d=tan_d), thickness_m=mm(thickness_mm))
+        ],
+        planes=[
+            PatternedPlane(
+                geometry=traced.geometry,
+                conductor=LossyMetal(name="Copper", conductivity_s_m=5.8e7),
+                label="traced_metal",
+            )
+        ],
+        has_ground_plane=True,
+        ground_conductor=LossyMetal(name="Copper", conductivity_s_m=5.8e7),
+    )
+    export_cst_vba(stack, out_dir / f"{stack.name}_cst.bas", f_min_ghz=f_min, f_max_ghz=f_max)
+    export_hfss_pyaedt(stack, out_dir / f"{stack.name}_hfss.py", f_min_ghz=f_min, f_max_ghz=f_max)
+
+    res = solve_rwg_mom(stack, np.linspace(f_min, f_max, n_freqs))
+    fig, _ = plot_reflection_absorption(res, out_path=out_dir / "fig_traced_response.png", title=f"Traced: {stack.name}")
+    plt.close(fig)
+
+    payload = {
+        "fill_fraction": round(traced.fill_fraction, 4),
+        "num_polygons": traced.num_polygons,
+        "num_holes": traced.num_holes,
+        "symmetry": {
+            "is_c4_symmetric": traced.symmetry.is_c4_symmetric,
+            "breaks_xy_mirror_symmetry": traced.symmetry.breaks_xy_mirror_symmetry,
+            "cross_pol_risk": traced.symmetry.cross_pol_risk,
+        },
+        "simulation": res.summary_dict(),
+    }
+    (out_dir / "traced_report.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    console.print(f"[green]Figure 1 trace & simulation complete[/green] -> [cyan]{out_dir}[/cyan]")
+    console.print_json(data=payload)
+
+
+@main.command("export-cad")
+@click.option("--preset", required=True, help="Preset name to export.")
+@click.option("--out-dir", type=click.Path(path_type=Path), required=True, help="Output directory for DXF/GDS/SVG/CST/HFSS.")
+def export_cad_cmd(preset: str, out_dir: Path) -> None:
+    """Export any preset to DXF, GDSII, SVG, CST Studio VBA (.bas), and Ansys HFSS PyAEDT (.py)."""
+    from metasurface_sim.io import export_cst_vba, export_dxf, export_gds, export_hfss_pyaedt, export_svg
+
+    info = get_preset(preset)
+    stack = info.builder()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    export_cst_vba(stack, out_dir / f"{stack.name}_cst.bas", f_min_ghz=info.default_f_min_ghz, f_max_ghz=info.default_f_max_ghz)
+    export_hfss_pyaedt(stack, out_dir / f"{stack.name}_hfss.py", f_min_ghz=info.default_f_min_ghz, f_max_ghz=info.default_f_max_ghz)
+    for idx, plane in enumerate(stack.planes):
+        export_dxf(plane.geometry, out_dir / f"{stack.name}_plane{idx}.dxf", unit="mm")
+        export_gds(plane.geometry, out_dir / f"{stack.name}_plane{idx}.gds")
+        export_svg(plane.geometry, out_dir / f"{stack.name}_plane{idx}.svg", period_x_m=stack.period_x_m, period_y_m=stack.period_y_m)
+    console.print(f"[green]Exported CST/HFSS/DXF/GDS/SVG for[/green] [cyan]{stack.name}[/cyan] -> {out_dir}")
+
+
 @main.command("material-info")
 @click.argument("name")
 @click.option("--freq-ghz", type=float, default=10.0, show_default=True)

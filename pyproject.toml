@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "metasurface-sim"
-version = "0.1.0"
+version = "1.0.0"
 description = "Publication-grade hybrid Python metasurface electromagnetic simulator (Conformal Periodic RWG EFIE-MoM, Enhanced RCWA, and FEM cross-validation)."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,6 +19,7 @@ dependencies = [
     "numba>=0.60",
     "pydantic>=2.6",
     "matplotlib>=3.8",
+    "pillow>=10.0",
     "click>=8.1",
     "rich>=13.7",
 ]

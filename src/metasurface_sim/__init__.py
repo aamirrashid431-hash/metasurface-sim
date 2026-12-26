@@ -84,6 +84,22 @@ from metasurface_sim.plotting import (
     plot_rlc_fit,
     plot_surface_current_map,
 )
+from metasurface_sim.io import (
+    HAS_EZDXF,
+    HAS_GDSTK,
+    SymmetryAnalysis,
+    TracedGeometryResult,
+    analyze_geometry_symmetry,
+    export_cst_vba,
+    export_dxf,
+    export_gds,
+    export_hfss_pyaedt,
+    export_svg,
+    load_dxf_geometry,
+    load_gds_geometry,
+    load_svg_geometry,
+    trace_unit_cell_image,
+)
 from metasurface_sim.solvers.fem_ngsolve import HAS_NGSOLVE, solve_fem_ngsolve
 from metasurface_sim.solvers.multilayer_green import (
     MultilayerSpectralData,
@@ -98,7 +114,7 @@ from metasurface_sim.sweep import (
     run_parametric_sweep,
 )
 
-__version__ = "0.3.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "__version__",
@@ -201,4 +217,19 @@ __all__ = [
     "plot_parametric_heatmap",
     "plot_rlc_fit",
     "plot_cross_validation",
+    # CAD I/O, Figure 1 Tracer & CST/HFSS Exporters
+    "HAS_EZDXF",
+    "HAS_GDSTK",
+    "load_dxf_geometry",
+    "export_dxf",
+    "load_gds_geometry",
+    "export_gds",
+    "load_svg_geometry",
+    "export_svg",
+    "SymmetryAnalysis",
+    "TracedGeometryResult",
+    "analyze_geometry_symmetry",
+    "trace_unit_cell_image",
+    "export_cst_vba",
+    "export_hfss_pyaedt",
 ]
