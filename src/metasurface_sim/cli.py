@@ -57,7 +57,7 @@ def list_presets() -> None:
 @click.option("--preset", required=True, help="Preset name (see `msim list-presets`).")
 @click.option(
     "--solver",
-    type=click.Choice(["rwg_mom", "rcwa", "fem"], case_sensitive=False),
+    type=click.Choice(["rwg_mom", "aperture_mfie", "rcwa", "fem"], case_sensitive=False),
     default="rwg_mom",
     show_default=True,
     help="Electromagnetic solver backend.",
@@ -84,7 +84,9 @@ def run_preset(
     out: Path | None,
     s2p_out: Path | None,
 ) -> None:
-    """Simulate a preset with RWG EFIE-MoM, 2D/Anisotropic RCWA, or 3D NGSolve FEM."""
+    """Simulate a preset with RWG EFIE-MoM, Aperture MFIE-MoM, 2D/Anisotropic RCWA, or 3D NGSolve FEM."""
+    from metasurface_sim.solvers.aperture_mfie import solve_aperture_mfie
+
     info = get_preset(preset)
     stack = info.builder()
     f0 = f_min if f_min is not None else info.default_f_min_ghz
@@ -100,6 +102,10 @@ def run_preset(
     )
     if solver_key == "rwg_mom":
         res = solve_rwg_mom(
+            stack, freqs, theta_deg=theta, phi_deg=phi, n_harmonics=harmonics, h_max=h_max
+        )
+    elif solver_key == "aperture_mfie":
+        res = solve_aperture_mfie(
             stack, freqs, theta_deg=theta, phi_deg=phi, n_harmonics=harmonics, h_max=h_max
         )
     elif solver_key == "rcwa":

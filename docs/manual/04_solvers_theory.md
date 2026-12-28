@@ -96,17 +96,32 @@ where $\nabla_{\pm\mathbf{k}}\times\mathbf{w} = \nabla\times\mathbf{w} \mp j\mat
 
 ---
 
-## 4.5 Unified Scattering Observables (`SimulationResult`)
+## 4.5 Multilayer Periodic Aperture MFIE-MoM Solver (`aperture_mfie.py`, v1.1.0)
 
-All three solvers output the identical `SimulationResult` container:
+For slotted screens and narrow-aperture frequency-selective / chiral metasurfaces where the metallic fill factor approaches unity (e.g., narrow twisted V-slots in a full copper sheet), discretizing electric currents $\mathbf{J}_s$ over the metallic complement requires thousands of RWG edges and high Floquet orders. `solve_aperture_mfie` solves the dual **Magnetic Field Integral Equation (MFIE)** using Schelkunoff's equivalence principle:
+
+1. Close every patterned aperture $\Omega_p^{\text{ap}} = \text{Cell} \setminus \Omega_p^{\text{metal}}$ with a PEC sheet and place opposite equivalent magnetic surface currents $\mathbf{M}_p^\pm = \pm \mathbf{E}_{t,p} \times \hat{\mathbf{z}}$ on its upper and lower faces, guaranteeing tangential $\mathbf{E}_t$ continuity automatically.
+2. Expand $\mathbf{M}_p(\mathbf{r}) = \sum_j V_{p,j}\,\mathbf{f}_{p,j}^{\text{per}}(\mathbf{r})$ strictly on the narrow aperture triangles (typically $10\text{–}20\times$ fewer DOF than EFIE) with zero-normal boundary condition along the surrounding PEC walls.
+3. Enforce tangential $\mathbf{H}_t$ continuity across each aperture via the overflow-safe multilayer short-circuit cavity admittance dyadic $\overline{\mathbf{Y}}_{pq}(\mathbf{k}_{mn})$:
+   $$\mathbf{Y}_{(p,i),(q,j)} = \frac{1}{P_x P_y}\sum_{m,n} \tilde{\mathbf{f}}_{p,i}^*(\mathbf{k}_{mn}) \cdot \overline{\mathbf{Y}}_{pq}(\mathbf{k}_{mn}) \cdot \tilde{\mathbf{f}}_{q,j}(\mathbf{k}_{mn}), \qquad \mathbf{Y}\mathbf{V} = \mathbf{I}^{\text{sc}}$$
+   where $\mathbf{I}^{\text{sc}}$ is the short-circuit tangential magnetic field induced by the incident plane wave (top or bottom illumination) on the PEC-closed screen.
+
+By electromagnetic duality, complementary patch (EFIE) and slot (MFIE) free-standing screens satisfy exact Babinet duality ($R_{xx}^{\text{slot}} + T_{yy}^{\text{patch}} = 0$, $R_{yy}^{\text{slot}} + T_{xx}^{\text{patch}} = 0$, $R_{xy}^{\text{slot}} = T_{xy}^{\text{patch}}$) to machine precision ($\sim 10^{-14}$).
+
+---
+
+## 4.6 Unified Scattering Observables (`SimulationResult`)
+
+All four solvers output the identical `SimulationResult` container:
 
 - **Power-Normalized Specular $2\times 2$ Jones Matrices**: $(R_{xx}, R_{xy}, R_{yx}, R_{yy})$ and $(T_{xx}, T_{xy}, T_{yx}, T_{yy})$. At oblique $\theta > 0$, index $0$ corresponds to TM ($\mathbf{E}_t^{\text{inc}} = \cos\theta\,\hat{\mathbf{u}}_{\text{TM}}$) and index $1$ to TE ($\mathbf{E}_t^{\text{inc}} = \hat{\mathbf{u}}_{\text{TE}}$), normalized so both carry identical incident $z$-power $P_z^{\text{inc}} = \frac{\cos\theta}{2\eta_0}$.
-- **Higher-Order Propagating Floquet Grating Lobes**: Every propagating harmonic $m \ne (0,0)$ with $k_{z0,m} > 0$ contributes exact normalized power $\frac{1}{\cos\theta}\big(\frac{k_0}{k_{z0,m}}|E_{\text{TM},m}|^2 + \frac{k_{z0,m}}{k_0}|E_{\text{TE},m}|^2\big)$ to `p_grating_ref` and `p_grating_trans`.
+- **Higher-Order Propagating Floquet Grating Lobes**: Every propagating harmonic $m \ne (0,0)$ with $k_{z0,m} > 0$ contributes exact normalized power $\frac{1}{\cos\theta}\big(\frac{k_0}{k_{z0,m}}|E_{\text{TM},m}|^2 + \frac{k_{z0,m}}{k_0}|E_{\text{TE},m}|^2\big)$ to `p_grating_ref` and `p_grating_trans`; call `floquet_diffraction_angles(px, py)` to compute exact mode cut-on frequencies and bistatic angles $\theta_{m,n}(f)$.
 - **Co-Only vs. True Physical Absorption**:
   $$A_{\text{co},x} = 1 - |R_{xx}|^2 - |T_{xx}|^2, \qquad A_{\text{true},x} = 1 - |R_{xx}|^2 - |R_{yx}|^2 - |T_{xx}|^2 - |T_{yx}|^2 - P_{\text{grating,ref},x} - P_{\text{grating,trans},x}.$$
-- **Polarization Conversion Ratio (PCR)**: $\text{PCR}_x = \frac{|R_{yx}|^2}{|R_{xx}|^2 + |R_{yx}|^2}$ (and transmission $\text{PCR}_{t,x}$).
+- **Polarization Conversion Ratio (PCR), Total Efficiency ($\eta_{\text{CPC}}$) & Extinction Ratio (PER)**: $\text{PCR}_x = \frac{|R_{yx}|^2}{|R_{xx}|^2 + |R_{yx}|^2}$, $\eta_{\text{CPC},x} = |R_{yx}|^2$ (distinguishing lossless vs. FR-4-dissipated polarizers), and `per_ref_x_db` / `per_ref_y_db` (dB).
+- **Zero-Cost Polarization-Angle Sweep**: `polarization_angle_sweep(phi_pol_deg)` analytically rotates incident linear polarization $\phi_{\text{pol}} \in [0^\circ, 90^\circ]$ at normal incidence without extra solves.
 - **Circular Polarization (IEEE RHCP/LHCP) & Axial Ratio**:
   $$\text{AR}_{\text{dB}} = 20\log_{10}\!\left(\frac{1}{|\tan\chi|}\right), \qquad \chi = \frac{1}{2}\arcsin\!\left(\frac{2\operatorname{Im}(E_x^* E_y)}{|E_x|^2 + |E_y|^2}\right).$$
 - **Asymmetric Transmission (AT)**: $\Delta_{\text{lin}}^x = |T_{yx}|^2 - |T_{xy}|^2$ and $\Delta_{\text{circ}} = |T_{RL}|^2 - |T_{LR}|^2$.
 - **Diagonal $u$-$v$ Decomposition**: $R_{uu} = \frac{1}{2}(R_{xx}+R_{yy}+R_{xy}+R_{yx})$, $R_{vv} = \frac{1}{2}(R_{xx}+R_{yy}-R_{xy}-R_{yx})$, $\Delta\phi_{uv} = \arg(R_{uu}/R_{vv})$.
-- **Physical Sanity Diagnostics**: `max_passivity_violation = max(0, max(-A_true))` and `max_reciprocity_error = max(|R_xy - R_yx|, |T_xy - T_yx|)`.
+- **Physical Sanity Diagnostics**: `max_passivity_violation = max(0, max(-A_true))` and single-side reflection reciprocity `max_reciprocity_error = max(|R_xy - R_yx|)` (bi-directional Lorentz transmission reciprocity $T_{xy}^{\text{top}} = T_{yx}^{\text{bottom}}$ is verified directly by comparing `incidence_side="top"` and `incidence_side="bottom"`).

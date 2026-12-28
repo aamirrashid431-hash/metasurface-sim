@@ -478,6 +478,26 @@ def solve_rcwa(
 
     n_layers = len(stack.dielectric_layers)
 
+    # Warn once if RCWA is applied to high-contrast patterned metallic sheets (slow Gibbs convergence on thin metal/slots)
+    f_mid = float(freqs[len(freqs) // 2])
+    for entries in planes_by_iface.values():
+        for plane, mask in entries:
+            fill = float(np.mean(mask))
+            if 0.01 < fill < 0.99:
+                zs_mid = plane.conductor.surface_impedance(f_mid, thickness_m=plane.thickness_m)
+                if abs(zs_mid) < 1e-12 or (ETA0 / max(abs(zs_mid), 1e-18)) > 500.0:
+                    import warnings
+
+                    rec = "solve_aperture_mfie" if fill > 0.6 else "solve_rwg_mom"
+                    warnings.warn(
+                        f"RCWA on high-contrast patterned metallic sheet '{plane.label}' "
+                        f"(fill={fill:.1%}, |ETA0/Zs|>>1) converges slowly under truncated Fourier harmonics; "
+                        f"prefer `{rec}` for accurate metallic patches/slots.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+                    break
+
     for fi in range(n_freqs):
         f_ghz = float(freqs[fi])
         k0 = ghz_to_k0(f_ghz)
@@ -540,7 +560,9 @@ def solve_rcwa(
 
         # Bottom termination: PEC/lossy ground plane or lower free space
         if stack.has_ground_plane:
-            z_g = stack.ground_conductor.surface_impedance(f_ghz)
+            z_g = stack.ground_conductor.surface_impedance(
+                f_ghz, thickness_m=stack.ground_thickness_m
+            )
             s_g = _ground_plane_smatrix(z_g, v0)
             s_glob = _redheffer_star(s_glob, s_g)
 
@@ -647,9 +669,8 @@ def solve_rcwa(
     phase_diff_uv_deg = np.degrees(np.angle(r_uu / np.where(np.abs(r_vv) > 1e-24, r_vv, 1e-24)))
 
     max_passivity_violation = float(max(0.0, float(np.max(-a_true_x)), float(np.max(-a_true_y))))
-    max_reciprocity_error = float(
-        max(float(np.max(np.abs(r_xy - r_yx))), float(np.max(np.abs(t_xy - t_yx))))
-    )
+    # Lorentz reflection reciprocity: R_xy == R_yx (note: forward T_xy != T_yx is physically allowed in chiral AT!)
+    max_reciprocity_error = float(np.max(np.abs(r_xy - r_yx)))
 
     return SimulationResult(
         stack_name=stack.name,

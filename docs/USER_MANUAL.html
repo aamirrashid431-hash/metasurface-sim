@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>metasurface-sim v1.0.0 — Enterprise Technical Reference &amp; User Manual</title>
+  <title>metasurface-sim v1.1.0 — Enterprise Technical Reference &amp; User Manual</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
@@ -528,7 +528,7 @@
   <div class="layout">
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-title">metasurface-sim <span class="badge">v1.0.0</span></div>
+        <div class="brand-title">metasurface-sim <span class="badge">v1.1.0</span></div>
         <div class="brand-sub">Enterprise Technical Reference &amp; User Manual</div>
       </div>
       <div class="toolbar">
@@ -565,7 +565,8 @@
 <li><a class="nav-h2" href="#42-conformal-periodic-rwg-efie-mom-solver-rwgmompy" data-slug="42-conformal-periodic-rwg-efie-mom-solver-rwgmompy">4.2 Conformal Periodic RWG EFIE-MoM Solver (rwg_mom.py)</a></li>
 <li><a class="nav-h2" href="#43-enhanced-2d-anisotropic-rcwa-solver-rcwapy" data-slug="43-enhanced-2d-anisotropic-rcwa-solver-rcwapy">4.3 Enhanced 2D / Anisotropic RCWA Solver (rcwa.py)</a></li>
 <li><a class="nav-h2" href="#44-3d-volumetric-periodic-htextcurl-fem-cross-validator-femngsolvepy" data-slug="44-3d-volumetric-periodic-htextcurl-fem-cross-validator-femngsolvepy">4.4 3D Volumetric Periodic $H(\text{curl})$ FEM Cross-Validator (fem_ngsolve.py)</a></li>
-<li><a class="nav-h2" href="#45-unified-scattering-observables-simulationresult" data-slug="45-unified-scattering-observables-simulationresult">4.5 Unified Scattering Observables (SimulationResult)</a></li>
+<li><a class="nav-h2" href="#45-multilayer-periodic-aperture-mfie-mom-solver-aperturemfiepy-v110" data-slug="45-multilayer-periodic-aperture-mfie-mom-solver-aperturemfiepy-v110">4.5 Multilayer Periodic Aperture MFIE-MoM Solver (aperture_mfie.py, v1.1.0)</a></li>
+<li><a class="nav-h2" href="#46-unified-scattering-observables-simulationresult" data-slug="46-unified-scattering-observables-simulationresult">4.6 Unified Scattering Observables (SimulationResult)</a></li>
 </ul></details>
 <details class="nav-chapter" open><summary><a class="nav-h1" href="#chapter-5-physical-post-processing-sweeps-publication-figures" data-slug="chapter-5-physical-post-processing-sweeps-publication-figures">Chapter 5: Physical Post-Processing, Sweeps &amp; Publication Figures</a></summary><ul class="nav-sublist">
 <li><a class="nav-h2" href="#51-nrw-smith-effective-parameter-retrieval-retrieveeffectiveparameters" data-slug="51-nrw-smith-effective-parameter-retrieval-retrieveeffectiveparameters">5.1 NRW / Smith Effective Parameter Retrieval (retrieve_effective_parameters)</a></li>
@@ -601,8 +602,8 @@
 
     <main class="main">
       <header class="hero">
-        <div class="hero-kicker">Production Technical Documentation · Build 2026-12-26</div>
-        <h1>metasurface-sim v1.0.0 User Manual</h1>
+        <div class="hero-kicker">Production Technical Documentation · Build 2026-12-28</div>
+        <h1>metasurface-sim v1.1.0 User Manual</h1>
         <p>
           Complete electromagnetic theory, mathematical formulations, numerical validation benchmarks,
           worked microwave &amp; THz case studies, CAD/image-to-simulation workflows, and API/CLI
@@ -1241,18 +1242,32 @@ $$</div>
 $$</div>
 <p>where <span class="math-inline">$\nabla_{\pm\mathbf{k}}\times\mathbf{w} = \nabla\times\mathbf{w} \mp j\mathbf{k}_{t0}\times\mathbf{w}$</span> handles arbitrary oblique incidence <span class="math-inline">$(\theta, \phi)$</span>, PEC planes/grounds are enforced as exact Dirichlet constraints (<code>dirichlet=...</code>), finite-impedance sheets use internal-face IBCs (<code>ds(...)</code>), high-index dielectric inclusions automatically refine local tetrahedral size as <span class="math-inline">$h_{\max}/\sqrt{\varepsilon_r}$</span>, and complex specular reflection/transmission coefficients are phase-de-embedded by <span class="math-inline">$e^{+2j k_{z0} h_{\text{air}}}$</span>.</p>
 <hr />
-<h2 id="45-unified-scattering-observables-simulationresult">4.5 Unified Scattering Observables (<code>SimulationResult</code>)<a class="anchor-link" href="#45-unified-scattering-observables-simulationresult" aria-label="Link to section">#</a></h2>
-<p>All three solvers output the identical <code>SimulationResult</code> container:</p>
+<h2 id="45-multilayer-periodic-aperture-mfie-mom-solver-aperturemfiepy-v110">4.5 Multilayer Periodic Aperture MFIE-MoM Solver (<code>aperture_mfie.py</code>, v1.1.0)<a class="anchor-link" href="#45-multilayer-periodic-aperture-mfie-mom-solver-aperturemfiepy-v110" aria-label="Link to section">#</a></h2>
+<p>For slotted screens and narrow-aperture frequency-selective / chiral metasurfaces where the metallic fill factor approaches unity (e.g., narrow twisted V-slots in a full copper sheet), discretizing electric currents <span class="math-inline">$\mathbf{J}_s$</span> over the metallic complement requires thousands of RWG edges and high Floquet orders. <code>solve_aperture_mfie</code> solves the dual <strong>Magnetic Field Integral Equation (MFIE)</strong> using Schelkunoff's equivalence principle:</p>
+<ol>
+<li>Close every patterned aperture <span class="math-inline">$\Omega_p^{\text{ap}} = \text{Cell} \setminus \Omega_p^{\text{metal}}$</span> with a PEC sheet and place opposite equivalent magnetic surface currents <span class="math-inline">$\mathbf{M}_p^\pm = \pm \mathbf{E}_{t,p} \times \hat{\mathbf{z}}$</span> on its upper and lower faces, guaranteeing tangential <span class="math-inline">$\mathbf{E}_t$</span> continuity automatically.</li>
+<li>Expand <span class="math-inline">$\mathbf{M}_p(\mathbf{r}) = \sum_j V_{p,j}\,\mathbf{f}_{p,j}^{\text{per}}(\mathbf{r})$</span> strictly on the narrow aperture triangles (typically <span class="math-inline">$10\text{–}20\times$</span> fewer DOF than EFIE) with zero-normal boundary condition along the surrounding PEC walls.</li>
+<li>Enforce tangential <span class="math-inline">$\mathbf{H}_t$</span> continuity across each aperture via the overflow-safe multilayer short-circuit cavity admittance dyadic <span class="math-inline">$\overline{\mathbf{Y}}_{pq}(\mathbf{k}_{mn})$</span>:</li>
+</ol>
+<p><div class="math-display">$$
+\mathbf{Y}_{(p,i),(q,j)} = \frac{1}{P_x P_y}\sum_{m,n} \tilde{\mathbf{f}}_{p,i}^*(\mathbf{k}_{mn}) \cdot \overline{\mathbf{Y}}_{pq}(\mathbf{k}_{mn}) \cdot \tilde{\mathbf{f}}_{q,j}(\mathbf{k}_{mn}), \qquad \mathbf{Y}\mathbf{V} = \mathbf{I}^{\text{sc}}
+$$</div>
+where <span class="math-inline">$\mathbf{I}^{\text{sc}}$</span> is the short-circuit tangential magnetic field induced by the incident plane wave (top or bottom illumination) on the PEC-closed screen.</p>
+<p>By electromagnetic duality, complementary patch (EFIE) and slot (MFIE) free-standing screens satisfy exact Babinet duality (<span class="math-inline">$R_{xx}^{\text{slot}} + T_{yy}^{\text{patch}} = 0$</span>, <span class="math-inline">$R_{yy}^{\text{slot}} + T_{xx}^{\text{patch}} = 0$</span>, <span class="math-inline">$R_{xy}^{\text{slot}} = T_{xy}^{\text{patch}}$</span>) to machine precision (<span class="math-inline">$\sim 10^{-14}$</span>).</p>
+<hr />
+<h2 id="46-unified-scattering-observables-simulationresult">4.6 Unified Scattering Observables (<code>SimulationResult</code>)<a class="anchor-link" href="#46-unified-scattering-observables-simulationresult" aria-label="Link to section">#</a></h2>
+<p>All four solvers output the identical <code>SimulationResult</code> container:</p>
 <ul>
 <li><strong>Power-Normalized Specular <span class="math-inline">$2\times 2$</span> Jones Matrices</strong>: <span class="math-inline">$(R_{xx}, R_{xy}, R_{yx}, R_{yy})$</span> and <span class="math-inline">$(T_{xx}, T_{xy}, T_{yx}, T_{yy})$</span>. At oblique <span class="math-inline">$\theta &gt; 0$</span>, index <span class="math-inline">$0$</span> corresponds to TM (<span class="math-inline">$\mathbf{E}_t^{\text{inc}} = \cos\theta\,\hat{\mathbf{u}}_{\text{TM}}$</span>) and index <span class="math-inline">$1$</span> to TE (<span class="math-inline">$\mathbf{E}_t^{\text{inc}} = \hat{\mathbf{u}}_{\text{TE}}$</span>), normalized so both carry identical incident <span class="math-inline">$z$</span>-power <span class="math-inline">$P_z^{\text{inc}} = \frac{\cos\theta}{2\eta_0}$</span>.</li>
-<li><strong>Higher-Order Propagating Floquet Grating Lobes</strong>: Every propagating harmonic <span class="math-inline">$m \ne (0,0)$</span> with <span class="math-inline">$k_{z0,m} &gt; 0$</span> contributes exact normalized power <span class="math-inline">$\frac{1}{\cos\theta}\big(\frac{k_0}{k_{z0,m}}|E_{\text{TM},m}|^2 + \frac{k_{z0,m}}{k_0}|E_{\text{TE},m}|^2\big)$</span> to <code>p_grating_ref</code> and <code>p_grating_trans</code>.</li>
+<li><strong>Higher-Order Propagating Floquet Grating Lobes</strong>: Every propagating harmonic <span class="math-inline">$m \ne (0,0)$</span> with <span class="math-inline">$k_{z0,m} &gt; 0$</span> contributes exact normalized power <span class="math-inline">$\frac{1}{\cos\theta}\big(\frac{k_0}{k_{z0,m}}|E_{\text{TM},m}|^2 + \frac{k_{z0,m}}{k_0}|E_{\text{TE},m}|^2\big)$</span> to <code>p_grating_ref</code> and <code>p_grating_trans</code>; call <code>floquet_diffraction_angles(px, py)</code> to compute exact mode cut-on frequencies and bistatic angles <span class="math-inline">$\theta_{m,n}(f)$</span>.</li>
 <li><strong>Co-Only vs. True Physical Absorption</strong>:</li>
 </ul>
 <div class="math-display">$$
 A_{\text{co},x} = 1 - |R_{xx}|^2 - |T_{xx}|^2, \qquad A_{\text{true},x} = 1 - |R_{xx}|^2 - |R_{yx}|^2 - |T_{xx}|^2 - |T_{yx}|^2 - P_{\text{grating,ref},x} - P_{\text{grating,trans},x}.
 $$</div>
 <ul>
-<li><strong>Polarization Conversion Ratio (PCR)</strong>: <span class="math-inline">$\text{PCR}_x = \frac{|R_{yx}|^2}{|R_{xx}|^2 + |R_{yx}|^2}$</span> (and transmission <span class="math-inline">$\text{PCR}_{t,x}$</span>).</li>
+<li><strong>Polarization Conversion Ratio (PCR), Total Efficiency (<span class="math-inline">$\eta_{\text{CPC}}$</span>) &amp; Extinction Ratio (PER)</strong>: <span class="math-inline">$\text{PCR}_x = \frac{|R_{yx}|^2}{|R_{xx}|^2 + |R_{yx}|^2}$</span>, <span class="math-inline">$\eta_{\text{CPC},x} = |R_{yx}|^2$</span> (distinguishing lossless vs. FR-4-dissipated polarizers), and <code>per_ref_x_db</code> / <code>per_ref_y_db</code> (dB).</li>
+<li><strong>Zero-Cost Polarization-Angle Sweep</strong>: <code>polarization_angle_sweep(phi_pol_deg)</code> analytically rotates incident linear polarization <span class="math-inline">$\phi_{\text{pol}} \in [0^\circ, 90^\circ]$</span> at normal incidence without extra solves.</li>
 <li><strong>Circular Polarization (IEEE RHCP/LHCP) &amp; Axial Ratio</strong>:</li>
 </ul>
 <div class="math-display">$$
@@ -1261,7 +1276,7 @@ $$</div>
 <ul>
 <li><strong>Asymmetric Transmission (AT)</strong>: <span class="math-inline">$\Delta_{\text{lin}}^x = |T_{yx}|^2 - |T_{xy}|^2$</span> and <span class="math-inline">$\Delta_{\text{circ}} = |T_{RL}|^2 - |T_{LR}|^2$</span>.</li>
 <li><strong>Diagonal <span class="math-inline">$u$</span>-<span class="math-inline">$v$</span> Decomposition</strong>: <span class="math-inline">$R_{uu} = \frac{1}{2}(R_{xx}+R_{yy}+R_{xy}+R_{yx})$</span>, <span class="math-inline">$R_{vv} = \frac{1}{2}(R_{xx}+R_{yy}-R_{xy}-R_{yx})$</span>, <span class="math-inline">$\Delta\phi_{uv} = \arg(R_{uu}/R_{vv})$</span>.</li>
-<li><strong>Physical Sanity Diagnostics</strong>: <code>max_passivity_violation = max(0, max(-A_true))</code> and <code>max_reciprocity_error = max(|R_xy - R_yx|, |T_xy - T_yx|)</code>.</li>
+<li><strong>Physical Sanity Diagnostics</strong>: <code>max_passivity_violation = max(0, max(-A_true))</code> and single-side reflection reciprocity <code>max_reciprocity_error = max(|R_xy - R_yx|)</code> (bi-directional Lorentz transmission reciprocity <span class="math-inline">$T_{xy}^{\text{top}} = T_{yx}^{\text{bottom}}$</span> is verified directly by comparing <code>incidence_side=&quot;top&quot;</code> and <code>incidence_side=&quot;bottom&quot;</code>).</li>
 </ul>
 
 </section>
@@ -1738,16 +1753,16 @@ for s in examples/demo_0*.py; do python &quot;$s&quot;; done
 <tr>
 <td><code>msim list-presets</code></td>
 <td>—</td>
-<td>Lists all 14 built-in analytical and published benchmark presets with default bands.</td>
+<td>Lists all 23 built-in analytical, demo, and published benchmark presets with default bands.</td>
 </tr>
 <tr>
 <td><code>msim run</code></td>
-<td><code>--preset</code>, <code>--solver [rwg_mom|rcwa|fem]</code>, <code>--f-min</code>, <code>--f-max</code>, <code>--n-freqs</code>, <code>--theta</code>, <code>--phi</code>, <code>--harmonics</code>, <code>--h-max-mm</code>, <code>--out &lt;.csv|.json&gt;</code>, <code>--s2p-out &lt;.s2p|.s4p&gt;</code></td>
-<td>Runs a single full-wave sweep and prints summary metrics.<br/><code>msim run --preset zhou_2019_wrcm --solver rwg_mom --s2p-out zhou.s2p</code></td>
+<td><code>--preset</code>, <code>--solver [rwg_mom|aperture_mfie|rcwa|fem]</code>, <code>--f-min</code>, <code>--f-max</code>, <code>--n-freqs</code>, <code>--theta</code>, <code>--phi</code>, <code>--harmonics</code>, <code>--h-max-mm</code>, <code>--out &lt;.csv|.json&gt;</code>, <code>--s2p-out &lt;.s2p|.s4p&gt;</code></td>
+<td>Runs a single full-wave sweep and prints summary metrics.<br/><code>msim run --preset rashid_2021_motl_chiral_vslot --solver aperture_mfie</code></td>
 </tr>
 <tr>
 <td><code>msim cross-validate</code></td>
-<td><code>--preset</code>, <code>--solvers rwg_mom,rcwa,fem</code>, <code>--metric</code>, <code>--n-freqs</code>, <code>--theta</code>, <code>--tolerance</code></td>
+<td><code>--preset</code>, <code>--solvers rwg_mom,aperture_mfie,rcwa,fem</code>, <code>--metric</code>, <code>--n-freqs</code>, <code>--theta</code>, <code>--tolerance</code></td>
 <td>Cross-validates multiple independent solvers on the same preset.<br/><code>msim cross-validate --preset all_dielectric_grating --solvers rcwa,fem --metric abs_rxx</code></td>
 </tr>
 <tr>
@@ -1763,7 +1778,7 @@ for s in examples/demo_0*.py; do python &quot;$s&quot;; done
 <tr>
 <td><code>msim analyze</code></td>
 <td><code>--preset</code>, <code>--f-min</code>, <code>--f-max</code>, <code>--n-freqs</code>, <code>--harmonics</code>, <code>--rlc-branches</code>, <code>--out-dir</code></td>
-<td>Runs full physics post-processing (NRW/impedance, Rozanov, power-loss, <span class="math-inline">$\mathbf{J}_s$</span> map, RLC fit) and saves IEEE PNGs + JSON.<br/><code>msim analyze --preset resistor_loaded_absorber --out-dir out/resistor</code></td>
+<td>Runs full physics post-processing (NRW/impedance, grating-aware Rozanov, power-loss, <span class="math-inline">$\mathbf{J}_s$</span> map, RLC fit) and saves IEEE PNGs + JSON.<br/><code>msim analyze --preset resistor_loaded_absorber --out-dir out/resistor</code></td>
 </tr>
 <tr>
 <td><code>msim sweep-angle</code></td>
@@ -1815,11 +1830,11 @@ for s in examples/demo_0*.py; do python &quot;$s&quot;; done
 </tr>
 <tr>
 <td><code>geometry.presets</code></td>
-<td><code>PRESET_REGISTRY</code>, <code>get_preset</code>, <code>default_freq_grid</code> (14 presets)</td>
+<td><code>PRESET_REGISTRY</code>, <code>get_preset</code>, <code>default_freq_grid</code> (23 presets, including 9 verified published microwave/THz benchmarks)</td>
 </tr>
 <tr>
 <td><code>solvers</code></td>
-<td><code>compute_multilayer_greens</code>, <code>analytical_fresnel_slab</code>, <code>solve_rwg_mom</code>, <code>solve_rcwa</code>, <code>solve_fem_ngsolve</code>, <code>HAS_NGSOLVE</code>, <code>SimulationResult</code>, <code>MultilayerSpectralData</code></td>
+<td><code>compute_multilayer_greens</code>, <code>analytical_fresnel_slab</code>, <code>solve_rwg_mom</code>, <code>solve_aperture_mfie</code>, <code>solve_rcwa</code>, <code>solve_fem_ngsolve</code>, <code>HAS_NGSOLVE</code>, <code>SimulationResult</code>, <code>MultilayerSpectralData</code></td>
 </tr>
 <tr>
 <td><code>benchmark</code></td>
@@ -1900,7 +1915,7 @@ for s in examples/demo_0*.py; do python &quot;$s&quot;; done
 </section>
 
       <footer class="footer">
-        <strong>metasurface-sim v1.0.0</strong> · MIT License · Generated from modular documentation sources in <code>docs/manual/</code> on 2026-12-26.
+        <strong>metasurface-sim v1.1.0</strong> · MIT License · Generated from modular documentation sources in <code>docs/manual/</code> on 2026-12-28.
       </footer>
     </main>
   </div>

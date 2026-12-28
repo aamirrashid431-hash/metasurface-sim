@@ -100,6 +100,7 @@ from metasurface_sim.io import (
     load_svg_geometry,
     trace_unit_cell_image,
 )
+from metasurface_sim.solvers.aperture_mfie import solve_aperture_mfie
 from metasurface_sim.solvers.fem_ngsolve import HAS_NGSOLVE, solve_fem_ngsolve
 from metasurface_sim.solvers.multilayer_green import (
     MultilayerSpectralData,
@@ -114,7 +115,7 @@ from metasurface_sim.sweep import (
     run_parametric_sweep,
 )
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "__version__",
@@ -172,6 +173,7 @@ __all__ = [
     "compute_multilayer_greens",
     "SimulationResult",
     "solve_rwg_mom",
+    "solve_aperture_mfie",
     "solve_rcwa",
     "solve_fem_ngsolve",
     # Benchmark & Cross-Validation

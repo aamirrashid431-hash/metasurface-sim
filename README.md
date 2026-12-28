@@ -1,21 +1,22 @@
-# metasurface-sim (v1.0.0)
+# metasurface-sim (v1.1.0)
 
 **Publication-grade hybrid Python electromagnetic simulator for benchmarking periodic microwave and terahertz metasurfaces.**
 
-Built for independent verification of published metasurface absorbers, polarization converters, all-dielectric Mie/grating structures, chiral/asymmetric transmitters, and tunable THz/microwave designs (`exp(+j*omega*t)` convention throughout).
+Built for independent verification of published metasurface absorbers, polarization converters, all-dielectric Mie/grating structures, narrow-slot chiral/asymmetric transmitters, and tunable THz/microwave designs (`exp(+j*omega*t)` convention throughout).
 
-## Features (Complete v1.0.0 — Milestones 1–4)
+## Features (v1.1.0 — Four Full-Wave Periodic EM Solvers + 23 Verified Presets)
 
-- **Three Independent Periodic EM Solvers (Shared `SimulationResult` API):**
-  1. **Conformal Periodic RWG EFIE-MoM** (`solve_rwg_mom`): Numba-JIT closed-form triangle Fourier transforms + BLAS `ZGEMM` + exact multilayer spectral Green's function + native delta-gap lumped RLC/PIN/varactor ports + vertical vias + automatic relative-convergence harmonic selection.
-  2. **Enhanced 2D / Anisotropic RCWA** (`solve_rcwa`): Li's inverse Fourier factorization rule for patterned volumetric dielectrics, full diagonal anisotropy $(\varepsilon_{xx}, \varepsilon_{yy}, \varepsilon_{zz})$, overflow-safe Redheffer Star Product S-matrix cascade, and exact zero-thickness sheet-admittance S-matrices.
-  3. **3D Volumetric Periodic $H(\text{curl})$ FEM Cross-Validator** (`solve_fem_ngsolve`, optional `pip install metasurface-sim[fem]`): NGSolve Nédélec edge elements on true 3D periodic tetrahedral meshes with Bloch-shifted oblique incidence, extruded 3D `DielectricInclusion`s, PEC Dirichlet surfaces, and finite-impedance IBC sheets.
+- **Four Independent Periodic EM Solvers (Shared `SimulationResult` API):**
+  1. **Conformal Periodic RWG EFIE-MoM** (`solve_rwg_mom`): Numba-JIT closed-form triangle Fourier transforms + BLAS `ZGEMM` + exact multilayer spectral Green's function + synchronized periodic-wall Steiner mesher + native delta-gap lumped RLC/PIN/varactor ports + vertical vias + circular/square Floquet truncation + bi-directional (`top`/`bottom`) illumination.
+  2. **Multilayer Periodic Aperture MFIE-MoM** (`solve_aperture_mfie`, *new in v1.1.0*): Dual Schelkunoff equivalence solver discretizing magnetic surface currents $\mathbf{M} = \mathbf{E}_t \times \hat{\mathbf{z}}$ strictly inside narrow slot apertures with overflow-safe 2-port cavity admittance cascades — 10–20× fewer unknowns on slotted/chiral FSS screens with machine-precision ($\sim 10^{-14}$) Babinet duality and Lorentz reciprocity.
+  3. **Enhanced 2D / Anisotropic RCWA** (`solve_rcwa`): Li's inverse Fourier factorization rule for patterned volumetric dielectrics, full diagonal anisotropy $(\varepsilon_{xx}, \varepsilon_{yy}, \varepsilon_{zz})$, overflow-safe Redheffer Star Product S-matrix cascade, and exact zero-thickness sheet-admittance S-matrices.
+  4. **3D Volumetric Periodic $H(\text{curl})$ FEM Cross-Validator** (`solve_fem_ngsolve`, optional `pip install metasurface-sim[fem]`): NGSolve Nédélec edge elements on true 3D periodic tetrahedral meshes with Bloch-shifted oblique incidence, extruded 3D `DielectricInclusion`s, PEC Dirichlet surfaces, and finite-impedance IBC sheets.
 - **Dispersive, Anisotropic & Tunable Material Library** (`metasurface_sim.materials`):
-  - `ConstantDielectric`, causal `DjordjevicSarkarDielectric`, `AnisotropicDielectric`, `TabulatedDielectric`, `PEC`, `ResistiveSheet`, finite-thickness `LossyMetal`, `DrudeMetal`, Kubo `GrapheneKubo`, `VO2Model`, `InSbModel`, `LumpedLoad`.
+  - `ConstantDielectric`, causal `DjordjevicSarkarDielectric`, `AnisotropicDielectric`, `TabulatedDielectric`, `PEC`, `ResistiveSheet`, finite-thickness `LossyMetal` (including configurable `ground_thickness_m` for thin-film THz grounds), `DrudeMetal`, Kubo `GrapheneKubo`, `VO2Model`, `InSbModel`, `LumpedLoad`.
 - **Quantitative Benchmark & Publication-Audit Harness** (`metasurface_sim.benchmark`):
-  - CST/HFSS Touchstone `.s2p`/`.s4p` I/O (`RI`/`MA`/`DB`), WebPlotDigitizer CSV loader, RMSE / MAE / Pearson $r$ / resonance peak shift ($\Delta f_{\text{res}}$), automated $A_{\text{co}}$ vs. $A_{\text{true}}$ cross-pol omission audit, mesh/harmonic convergence studies, and multi-solver cross-validation reports.
+  - CST/HFSS Touchstone `.s2p`/`.s4p` I/O (`RI`/`MA`/`DB`), WebPlotDigitizer CSV loader, RMSE / MAE / Pearson $r$ / resonance peak shift ($\Delta f_{\text{res}}$), automated $A_{\text{co}}$ vs. $A_{\text{true}}$ cross-pol omission audit, mesh/harmonic convergence studies, multi-solver cross-validation, and **23 built-in presets** (14 analytical/demo + 9 verified published microwave/THz metasurface articles).
 - **Physical Post-Processing, Sweeps & IEEE/MDPI Figure Suite** (`analysis`, `sweep`, `plotting`):
-  - NRW/Smith effective parameter retrieval ($z_{\text{eff}}, n_{\text{eff}}, \varepsilon_{\text{eff}}, \mu_{\text{eff}}$), Rozanov causal thickness bound, exact per-channel power-loss breakdown (sheets vs. lumped SMD resistors vs. dielectric/ground), 2D $\mathbf{J}_s$/$\mathbf{E}_t$ field maps, RLC equivalent-circuit fitting, 1D parametric & oblique angular sweeps, and 300 DPI / vector PDF IEEE figures.
+  - NRW/Smith effective parameter retrieval ($z_{\text{eff}}, n_{\text{eff}}, \varepsilon_{\text{eff}}, \mu_{\text{eff}}$), grating-lobe-aware Rozanov causal thickness bound, total cross-pol efficiency $\eta_{\text{CPC}} = |R_{\text{cr}}|^2$, reflection PER (dB), zero-cost `polarization_angle_sweep()`, `floquet_diffraction_angles()`, exact per-channel power-loss breakdown, 2D $\mathbf{J}_s$/$\mathbf{E}_t$ field maps, RLC equivalent-circuit fitting, 1D parametric & oblique angular sweeps, and 300 DPI / vector PDF IEEE figures.
 - **CAD I/O, Figure 1 Image Tracer & Commercial EM Exporters** (`metasurface_sim.io`):
   - Bidirectional DXF (`ezdxf`), GDSII (`gdstk`), and SVG import/export with automatic hole preservation.
   - **Figure 1 Image-to-Geometry Tracer** (`trace_unit_cell_image`): converts cropped top-view paper figures (`auto`, `dark`, `light`, `hsv_gold`) via C++ marching squares (`contourpy`) directly into conformal Shapely polygons, automatically scores $C_4$ & $x/y$ mirror symmetry cross-pol risk, and runs full-wave RWG EFIE-MoM.
@@ -26,6 +27,7 @@ Built for independent verification of published metasurface absorbers, polarizat
 ```bash
 pip install -e ".[fem,cad,dev]"
 msim list-presets
+msim run --preset rashid_2021_motl_chiral_vslot --solver aperture_mfie --n-freqs 41
 msim run --preset zhou_2019_wrcm --solver rwg_mom --s2p-out zhou2019.s2p
 msim cross-validate --preset all_dielectric_grating --solvers rcwa,fem --metric abs_rxx
 msim analyze --preset resistor_loaded_absorber --out-dir outputs/resistor_study
@@ -44,7 +46,7 @@ A complete, production-grade **8-chapter Enterprise Technical Reference & User M
   1. [Chapter 1 — Overview, Architecture & Installation](docs/manual/01_overview_and_installation.md)
   2. [Chapter 2 — Electromagnetic Conventions & Material Library](docs/manual/02_materials_theory_and_api.md)
   3. [Chapter 3 — Unit-Cell Geometry, Conformal Meshing & Lumped Ports](docs/manual/03_cad_and_conformal_meshing.md)
-  4. [Chapter 4 — Full-Wave Electromagnetic Solvers (RWG EFIE-MoM, Li-RCWA, 3D NGSolve FEM)](docs/manual/04_solvers_theory.md)
+  4. [Chapter 4 — Full-Wave Electromagnetic Solvers (RWG EFIE-MoM, Aperture MFIE-MoM, Li-RCWA, 3D NGSolve FEM)](docs/manual/04_solvers_theory.md)
   5. [Chapter 5 — Post-Processing, Parametric Sweeps & Publication Figures](docs/manual/05_analysis_sweeps_and_plotting.md)
   6. [Chapter 6 — Benchmarking, CAD I/O, Figure-1 Tracing & Evaluator Integration](docs/manual/06_benchmarking_cad_and_integration.md)
   7. [Chapter 7 — End-to-End Worked Demos & Verified Case Studies](docs/manual/07_worked_demos_and_case_studies.md)

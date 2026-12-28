@@ -197,9 +197,11 @@ def compute_rozanov_bound(
     freqs_hz = result.freqs_ghz * 1e9
     r_co = result.r_xx if pol == "x" else result.r_yy
     r_cr = result.r_yx if pol == "x" else result.r_xy
+    p_gr = result.p_grating_ref_x if pol == "x" else result.p_grating_ref_y
 
     mag_co = np.clip(np.abs(r_co), 1e-6, 1.0)
-    mag_tot = np.clip(np.sqrt(np.abs(r_co) ** 2 + np.abs(r_cr) ** 2), 1e-6, 1.0)
+    # Total reflected power includes specular co-pol, specular cross-pol, and higher-order Floquet grating lobes
+    mag_tot = np.clip(np.sqrt(np.abs(r_co) ** 2 + np.abs(r_cr) ** 2 + np.maximum(0.0, p_gr)), 1e-6, 1.0)
 
     # Integrate in wavelength: lam = c0 / f (reverse order so lam increases monotonically)
     lam = C0 / freqs_hz
