@@ -584,28 +584,38 @@ def cross_validate_solvers(
     stack: MetasurfaceStack,
     freqs_ghz: np.ndarray | list[float],
     *,
-    solvers: list[SolverName] | None = None,
+    solvers: list[str] | Literal["auto"] | None = None,
     metric: str = "abs_rxx",
     theta_deg: float = 0.0,
     phi_deg: float = 0.0,
     tolerance_rmse: float = 0.04,
     solver_kwargs: dict[str, dict[str, Any]] | None = None,
+    device: Literal["auto", "cpu", "gpu"] = "auto",
 ) -> CrossValidationReport:
-    """Run multiple independent EM solvers on the same stack and cross-compare their curves."""
-    chosen: list[SolverName] = solvers if solvers is not None else ["rwg_mom", "rcwa"]
+    """Run multiple independent EM solver backends on the same stack and cross-compare their curves."""
+    from metasurface_sim.backends import BACKEND_REGISTRY
+
+    if solvers == "auto":
+        chosen = BACKEND_REGISTRY.recommend_cross_validation_pair(stack, available_only=True)
+    elif solvers is None:
+        chosen = ["rwg_mom", "rcwa"]
+    else:
+        chosen = list(solvers)
+
     kwargs_map = solver_kwargs or {}
     results: dict[str, SimulationResult] = {}
 
     for s_name in chosen:
         kw = dict(kwargs_map.get(s_name, {}))
-        if s_name == "rwg_mom":
-            results[s_name] = solve_rwg_mom(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, **kw)
-        elif s_name == "rcwa":
-            results[s_name] = solve_rcwa(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, **kw)
-        elif s_name == "fem":
-            results[s_name] = solve_fem_ngsolve(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, **kw)
-        else:
-            raise ValueError(f"Unknown solver {s_name!r}")
+        backend = BACKEND_REGISTRY.get(s_name)
+        results[s_name] = backend.solve(
+            stack,
+            freqs_ghz,
+            theta_deg=theta_deg,
+            phi_deg=phi_deg,
+            device=device,
+            **kw,
+        )
 
     comparisons: list[CurveComparison] = []
     names = list(results.keys())

@@ -515,7 +515,8 @@ def solve_rwg_mom(
 
     px = stack.period_x_m
     py = stack.period_y_m
-    area_cell = px * py
+    lat = stack.resolved_lattice()
+    area_cell = lat.area_m2
 
     theta = math.radians(theta_deg)
     phi = math.radians(phi_deg)
@@ -578,11 +579,10 @@ def solve_rwg_mom(
                     via_bindings.append((via, p_idx, near_ids, z_h))
                     break
 
-    # 2. Build Floquet spatial-harmonic grid
+    # 2. Build Floquet spatial-harmonic grid (supports rectangular, hexagonal, and oblique Bravais lattices)
     m_idx, n_idx = build_floquet_indices(n_harmonics)
     n_modes = m_idx.shape[0]
-    gx = (2.0 * math.pi / px) * m_idx
-    gy = (2.0 * math.pi / py) * n_idx
+    gx, gy = lat.floquet_wavevectors(m_idx, n_idx)
 
     # Normal incidence optimization: k_mn is frequency-independent!
     # Precompute RWG Fourier matrices and Gram matrices ONCE before the frequency loop.

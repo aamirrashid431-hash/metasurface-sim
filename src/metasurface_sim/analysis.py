@@ -672,3 +672,220 @@ def fit_rlc_equivalent_circuit(
         complex_rmse=complex_rmse,
         mag_rmse=mag_rmse,
     )
+
+
+# =============================================================================
+# 6. Exact Cartesian Multipole Decomposition (ED, MD, Toroidal TD, EQ, MQ)
+# =============================================================================
+
+
+@dataclass
+class MultipoleDecomposition:
+    """Exact Cartesian multipole moments and scattered-power spectrum from solved surface currents.
+
+    Moments (SI, under exp(+j*w*t)):
+      - p_ed: Electric dipole moment (Nf, 3) [C*m]
+      - m_md: Magnetic dipole moment (Nf, 3) [A*m^2]
+      - t_td: Toroidal dipole moment (Nf, 3) [C*m^2] (so p_tot = p_ed + j*k0*t_td)
+      - q_eq: Traceless electric quadrupole tensor (Nf, 3, 3) [C*m^2]
+      - q_mq: Magnetic quadrupole tensor (Nf, 3, 3) [A*m^3]
+
+    Scattered cross-sections C_sca (m^2, normalized by incident irradiance I_0 = 1 / (2*ETA0)):
+      - c_ed, c_md, c_td, c_ed_td (interference incl. anapole), c_eq, c_mq, c_total
+    """
+
+    freqs_ghz: np.ndarray
+    pol: Literal["x", "y"]
+    p_ed: np.ndarray
+    m_md: np.ndarray
+    t_td: np.ndarray
+    q_eq: np.ndarray
+    q_mq: np.ndarray
+    c_ed: np.ndarray
+    c_md: np.ndarray
+    c_td: np.ndarray
+    c_ed_td: np.ndarray
+    c_eq: np.ndarray
+    c_mq: np.ndarray
+    c_total: np.ndarray
+
+    def dominant_channel(self, freq_idx: int) -> str:
+        channels = {
+            "ED": float(self.c_ed[freq_idx]),
+            "MD": float(self.c_md[freq_idx]),
+            "TD": float(self.c_td[freq_idx]),
+            "EQ": float(self.c_eq[freq_idx]),
+            "MQ": float(self.c_mq[freq_idx]),
+        }
+        return max(channels, key=lambda k: channels[k])
+
+
+def compute_multipole_decomposition(
+    stack: MetasurfaceStack,
+    result: SimulationResult,
+    *,
+    pol: Literal["x", "y"] = "x",
+    origin_z_m: float | None = None,
+) -> MultipoleDecomposition:
+    """Compute exact Cartesian multipole moments (ED, MD, TD, EQ, MQ) across all frequencies.
+
+    Requires `result.j_coeffs is not None` (run `solve_rwg_mom(..., store_currents=True)`).
+    Uses exact 3-point degree-2 Gaussian quadrature on every conformal RWG triangle.
+    """
+    from metasurface_sim.constants import MU0, ghz_to_k0
+
+    if result.j_coeffs is None:
+        raise ValueError(
+            "compute_multipole_decomposition requires stored currents: run solve_rwg_mom(..., store_currents=True)."
+        )
+
+    pol_idx = 0 if pol == "x" else 1
+    freqs = result.freqs_ghz
+    nf = freqs.shape[0]
+
+    # Interface z-coordinates relative to stack midpoint (or user-specified origin)
+    z_ifaces = [0.0]
+    for layer in stack.dielectric_layers:
+        z_ifaces.append(z_ifaces[-1] + layer.thickness_m)
+    z0 = 0.5 * z_ifaces[-1] if origin_z_m is None else origin_z_m
+
+    p_ed = np.zeros((nf, 3), dtype=np.complex128)
+    m_md = np.zeros((nf, 3), dtype=np.complex128)
+    t_td = np.zeros((nf, 3), dtype=np.complex128)
+    q_eq = np.zeros((nf, 3, 3), dtype=np.complex128)
+    q_mq = np.zeros((nf, 3, 3), dtype=np.complex128)
+
+    # 3-point barycentric Gaussian quadrature weights & coordinates (exact for degree <= 2 polynomials)
+    bary = np.array([[2.0 / 3.0, 1.0 / 6.0, 1.0 / 6.0], [1.0 / 6.0, 2.0 / 3.0, 1.0 / 6.0], [1.0 / 6.0, 1.0 / 6.0, 2.0 / 3.0]])
+    w_q = 1.0 / 3.0
+
+    # Precompute quadrature geometry and per-edge RWG basis values at each (tri, qp)
+    edge_offset = 0
+    plane_quad_data = []
+    for msh in result.meshes:
+        ne = msh.num_edges
+        if ne == 0:
+            continue
+        z_plane = z_ifaces[msh.interface_idx] - z0
+        nt = msh.num_triangles
+        verts = msh.vertices  # (Nv, 2)
+        tris = msh.triangles  # (Nt, 3)
+        v_tri = verts[tris]  # (Nt, 3, 2)
+
+        # Quadrature points r_q: (Nt, 3, 3) with (x, y, z)
+        r_xy = np.einsum("qk,tkd->tqd", bary, v_tri)  # (Nt, 3, 2)
+        r_q = np.zeros((nt, 3, 3), dtype=np.float64)
+        r_q[:, :, :2] = r_xy
+        r_q[:, :, 2] = z_plane
+
+        # Triangle areas (Nt,)
+        e1 = v_tri[:, 1, :] - v_tri[:, 0, :]
+        e2 = v_tri[:, 2, :] - v_tri[:, 0, :]
+        areas = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+
+        # Sparse accumulation of J(t, q, 2) from edge currents I[edge_offset : edge_offset + ne]
+        # On t_plus:  f_n(r) = +(l_n / (2*A+)) * (r - r_v+)
+        # On t_minus: f_n(r) = -(l_n / (2*A-)) * (r - r_v-)
+        plane_quad_data.append((msh, edge_offset, r_q, areas))
+        edge_offset += ne
+
+    eye3 = np.eye(3, dtype=np.float64)
+
+    for fi in range(nf):
+        w = ghz_to_omega(float(freqs[fi]))
+        j_int = np.zeros(3, dtype=np.complex128)
+        m_int = np.zeros(3, dtype=np.complex128)
+        t_int = np.zeros(3, dtype=np.complex128)
+        qe_int = np.zeros((3, 3), dtype=np.complex128)
+        qm_int = np.zeros((3, 3), dtype=np.complex128)
+
+        for msh, off, r_q, areas in plane_quad_data:
+            ne = msh.num_edges
+            nt = msh.num_triangles
+            i_vec = result.j_coeffs[fi, off : off + ne, pol_idx]
+            j_tq = np.zeros((nt, 3, 3), dtype=np.complex128)
+
+            verts = msh.vertices
+            for e in range(ne):
+                amp = i_vec[e]
+                if abs(amp) == 0.0:
+                    continue
+                l_e = msh.edge_lengths[e]
+                tp = int(msh.t_plus[e])
+                vp = verts[int(msh.v_plus[e])]
+                coeff_p = amp * (l_e / (2.0 * max(areas[tp], 1e-30)))
+                j_tq[tp, :, 0] += coeff_p * (r_q[tp, :, 0] - vp[0])
+                j_tq[tp, :, 1] += coeff_p * (r_q[tp, :, 1] - vp[1])
+
+                tm = int(msh.t_minus[e])
+                vm = verts[int(msh.v_minus[e])]
+                coeff_m = -amp * (l_e / (2.0 * max(areas[tm], 1e-30)))
+                j_tq[tm, :, 0] += coeff_m * (r_q[tm, :, 0] - vm[0])
+                j_tq[tm, :, 1] += coeff_m * (r_q[tm, :, 1] - vm[1])
+
+            dA = (areas[:, None] * w_q)  # (Nt, 1) -> broadcast with (Nt, 3)
+            # Flat arrays of (N_pts, 3)
+            r_flat = r_q.reshape(-1, 3)
+            j_flat = j_tq.reshape(-1, 3)
+            da_flat = np.repeat(areas * w_q, 3)  # (Nt*3,)
+
+            # 1) Integral of J
+            j_int += np.sum(j_flat * da_flat[:, None], axis=0)
+            # 2) r x J
+            rxj = np.cross(r_flat, j_flat)
+            m_int += 0.5 * np.sum(rxj * da_flat[:, None], axis=0)
+            # 3) Toroidal: (r.J)*r - 2*r^2*J
+            r_dot_j = np.sum(r_flat * j_flat, axis=1)
+            r_sq = np.sum(r_flat * r_flat, axis=1)
+            t_integrand = r_dot_j[:, None] * r_flat - 2.0 * r_sq[:, None] * j_flat
+            t_int += (1.0 / (10.0 * C0)) * np.sum(t_integrand * da_flat[:, None], axis=0)
+            # 4) Electric quadrupole: 3*(r_a*J_b + r_b*J_a) - 2*(r.J)*delta_ab
+            rj_outer = np.einsum("na,nb,n->ab", r_flat, j_flat, da_flat)
+            r_dot_j_int = float(0.0) + np.sum(r_dot_j * da_flat)
+            qe_int += 3.0 * (rj_outer + rj_outer.T) - 2.0 * r_dot_j_int * eye3
+            # 5) Magnetic quadrupole: (1/3)*((r x J)_a * r_b + (r x J)_b * r_a)
+            rxj_r = np.einsum("na,nb,n->ab", rxj, r_flat, da_flat)
+            qm_int += (1.0 / 3.0) * (rxj_r + rxj_r.T)
+
+        p_ed[fi] = j_int / (1j * w)
+        m_md[fi] = m_int
+        t_td[fi] = t_int
+        q_eq[fi] = qe_int / (1j * w)
+        q_mq[fi] = qm_int
+
+    # Far-field scattered cross-sections C_sca = P_sca / I_0 with I_0 = 1 / (2*ETA0)
+    omegas = np.array([ghz_to_omega(float(f)) for f in freqs], dtype=np.float64)
+    k0s = np.array([ghz_to_k0(float(f)) for f in freqs], dtype=np.float64)
+    i0 = 1.0 / (2.0 * ETA0)
+
+    pref_ed = (omegas**4 * MU0) / (12.0 * math.pi * C0 * i0)
+    pref_md = (omegas**4 * MU0) / (12.0 * math.pi * (C0**3) * i0)
+    pref_td = (omegas**6 * MU0) / (12.0 * math.pi * (C0**3) * i0)
+    pref_eq = (omegas**6 * MU0) / (1440.0 * math.pi * (C0**3) * i0)
+    pref_mq = (omegas**6 * MU0) / (160.0 * math.pi * (C0**5) * i0)
+
+    c_ed = pref_ed * np.sum(np.abs(p_ed) ** 2, axis=1)
+    c_md = pref_md * np.sum(np.abs(m_md) ** 2, axis=1)
+    c_td = pref_td * np.sum(np.abs(t_td) ** 2, axis=1)
+    c_ed_td = pref_ed * np.sum(np.abs(p_ed + 1j * k0s[:, None] * t_td) ** 2, axis=1)
+    c_eq = pref_eq * np.sum(np.abs(q_eq) ** 2, axis=(1, 2))
+    c_mq = pref_mq * np.sum(np.abs(q_mq) ** 2, axis=(1, 2))
+    c_total = c_ed_td + c_md + c_eq + c_mq
+
+    return MultipoleDecomposition(
+        freqs_ghz=freqs,
+        pol=pol,
+        p_ed=p_ed,
+        m_md=m_md,
+        t_td=t_td,
+        q_eq=q_eq,
+        q_mq=q_mq,
+        c_ed=c_ed,
+        c_md=c_md,
+        c_td=c_td,
+        c_ed_td=c_ed_td,
+        c_eq=c_eq,
+        c_mq=c_mq,
+        c_total=c_total,
+    )
+

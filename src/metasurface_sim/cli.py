@@ -548,5 +548,78 @@ def material_info(name: str, freq_ghz: float) -> None:
     )
 
 
+@main.command("doctor")
+def doctor_cmd() -> None:
+    """Inspect CPU/GPU hardware and all registered EM solver backends, licenses, and availability."""
+    from metasurface_sim.backends import BACKEND_REGISTRY
+
+    report = BACKEND_REGISTRY.doctor()
+    hw = report["hardware"]
+    gpu_str = ", ".join(hw["gpu_devices"] or hw["gpu_backends"]) if hw["gpu_available"] else "None (CPU mode)"
+    console.print(f"[bold]Compute Hardware:[/bold] {hw['cpu_count']} CPU cores | GPU: [cyan]{gpu_str}[/cyan]")
+
+    table = Table(title="Registered Solver Backends (MIT Core + Permissive + Isolated GPL Bridges)")
+    table.add_column("Backend", style="cyan", no_wrap=True)
+    table.add_column("Paradigm", style="white")
+    table.add_column("License", style="yellow")
+    table.add_column("Isolation", style="magenta")
+    table.add_column("GPU", justify="center")
+    table.add_column("Status", style="green")
+    table.add_column("Version")
+
+    for row in report["backends"]:
+        status = "[green]READY[/green]" if row["available"] else "[dim]not installed (exporter ready)[/dim]"
+        iso = "subprocess" if row["isolated_subprocess"] else "in-process"
+        table.add_row(
+            row["name"],
+            row["paradigm"],
+            row["license"],
+            iso,
+            "Yes" if row["gpu"] else "No",
+            status,
+            row["version"] or "—",
+        )
+    console.print(table)
+
+
+@main.command("export-solver")
+@click.option("--preset", required=True, help="Preset name to export.")
+@click.option(
+    "--engine",
+    type=click.Choice(["palace", "openems", "meep"], case_sensitive=False),
+    required=True,
+    help="Target external solver engine.",
+)
+@click.option("--out-dir", type=click.Path(path_type=Path), required=True, help="Output directory.")
+@click.option("--theta", type=float, default=0.0, show_default=True)
+@click.option("--phi", type=float, default=0.0, show_default=True)
+@click.option("--device", type=click.Choice(["auto", "cpu", "gpu"], case_sensitive=False), default="auto", show_default=True)
+def export_solver_cmd(
+    preset: str, engine: str, out_dir: Path, theta: float, phi: float, device: str
+) -> None:
+    """Export standalone AWS Palace FEM, openEMS EC-FDTD, or Meep FDTD project files."""
+    from metasurface_sim.backends import (
+        export_meep_script,
+        export_openems_script,
+        export_palace_project,
+    )
+
+    info = get_preset(preset)
+    stack = info.builder()
+    freqs = np.linspace(info.default_f_min_ghz, info.default_f_max_ghz, info.default_n_freqs)
+    key = engine.lower()
+    if key == "palace":
+        paths = export_palace_project(
+            stack, freqs, out_dir, theta_deg=theta, phi_deg=phi, device=device.lower()  # type: ignore[arg-type]
+        )
+        console.print(f"[green]Exported AWS Palace FEM project:[/green] {paths['config']} & {paths['geo']}")
+    elif key == "openems":
+        runner = export_openems_script(stack, freqs, out_dir)
+        console.print(f"[green]Exported isolated openEMS EC-FDTD runner:[/green] {runner}")
+    else:
+        runner = export_meep_script(stack, freqs, out_dir, theta_deg=theta, phi_deg=phi)
+        console.print(f"[green]Exported isolated Meep FDTD runner:[/green] {runner}")
+
+
 if __name__ == "__main__":
     main()

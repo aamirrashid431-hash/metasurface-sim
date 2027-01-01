@@ -208,14 +208,118 @@ class DielectricLayerSpec:
     inclusions: list[DielectricInclusion] = field(default_factory=list)
 
 
+import numpy as np
+
+
+@dataclass
+class BravaisLattice:
+    """General 2D Bravais lattice specified by primitive vectors a1, a2 (meters).
+
+    Supports rectangular, square, hexagonal/triangular, and arbitrary oblique periodic arrays.
+    """
+
+    a1: tuple[float, float]
+    a2: tuple[float, float]
+
+    def __post_init__(self) -> None:
+        if self.area_m2 <= 1e-24:
+            raise ValueError(f"Degenerate Bravais lattice with near-zero area: a1={self.a1}, a2={self.a2}")
+
+    @classmethod
+    def rectangular(cls, px_m: float, py_m: float) -> "BravaisLattice":
+        return cls(a1=(float(px_m), 0.0), a2=(0.0, float(py_m)))
+
+    @classmethod
+    def hexagonal(cls, a_m: float) -> "BravaisLattice":
+        """Equilateral triangular/hexagonal lattice with lattice constant `a_m`."""
+        return cls(a1=(float(a_m), 0.0), a2=(0.5 * float(a_m), 0.5 * math.sqrt(3.0) * float(a_m)))
+
+    @classmethod
+    def oblique(cls, a1_m: float, a2_m: float, gamma_deg: float) -> "BravaisLattice":
+        """Oblique lattice with |a1|=a1_m along +x and |a2|=a2_m at angle gamma_deg."""
+        g = math.radians(gamma_deg)
+        return cls(a1=(float(a1_m), 0.0), a2=(float(a2_m) * math.cos(g), float(a2_m) * math.sin(g)))
+
+    @property
+    def area_m2(self) -> float:
+        return abs(self.a1[0] * self.a2[1] - self.a1[1] * self.a2[0])
+
+    @property
+    def is_rectangular(self) -> bool:
+        return abs(self.a1[1]) < 1e-15 and abs(self.a2[0]) < 1e-15 and self.a1[0] > 0 and self.a2[1] > 0
+
+    def reciprocal_vectors(self) -> tuple[tuple[float, float], tuple[float, float]]:
+        """Return 2D reciprocal basis vectors (b1, b2) in rad/m satisfying a_i . b_j = 2*pi*delta_ij."""
+        det = self.a1[0] * self.a2[1] - self.a1[1] * self.a2[0]
+        scale = 2.0 * math.pi / det
+        b1 = (scale * self.a2[1], -scale * self.a2[0])
+        b2 = (-scale * self.a1[1], scale * self.a1[0])
+        return b1, b2
+
+    def floquet_wavevectors(
+        self, m_idx: np.ndarray, n_idx: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Compute reciprocal lattice vectors G_mn = m*b1 + n*b2 for integer arrays (m_idx, n_idx)."""
+        b1, b2 = self.reciprocal_vectors()
+        gx = m_idx * b1[0] + n_idx * b2[0]
+        gy = m_idx * b1[1] + n_idx * b2[1]
+        return gx.astype(np.float64), gy.astype(np.float64)
+
+    def unit_cell_polygon(self) -> Polygon:
+        """Centered primitive parallelogram unit cell."""
+        if self.is_rectangular:
+            return box(-0.5 * self.a1[0], -0.5 * self.a2[1], 0.5 * self.a1[0], 0.5 * self.a2[1])
+        ax, ay = self.a1
+        bx, by = self.a2
+        p0 = (-0.5 * ax - 0.5 * bx, -0.5 * ay - 0.5 * by)
+        p1 = (0.5 * ax - 0.5 * bx, 0.5 * ay - 0.5 * by)
+        p2 = (0.5 * ax + 0.5 * bx, 0.5 * ay + 0.5 * by)
+        p3 = (-0.5 * ax + 0.5 * bx, -0.5 * ay + 0.5 * by)
+        return Polygon([p0, p1, p2, p3])
+
+    def first_grating_lobe_ghz(
+        self, *, theta_deg: float = 0.0, phi_deg: float = 0.0, n_bg: float = 1.0
+    ) -> float:
+        """Exact first Rayleigh-Wood diffraction onset frequency (GHz) for any 2D Bravais lattice."""
+        c0 = 299792458.0
+        th = math.radians(theta_deg)
+        ph = math.radians(phi_deg)
+        ux = math.sin(th) * math.cos(ph)
+        uy = math.sin(th) * math.sin(ph)
+        b1, b2 = self.reciprocal_vectors()
+        k0_min = float("inf")
+        for m in range(-2, 3):
+            for n in range(-2, 3):
+                if m == 0 and n == 0:
+                    continue
+                gx = m * b1[0] + n * b2[0]
+                gy = m * b1[1] + n * b2[1]
+                g_sq = gx * gx + gy * gy
+                # Solve |k0*n_bg*(ux, uy) + (gx, gy)|^2 = (k0*n_bg)^2
+                # => (n_bg^2 * cos^2(th)) * k0^2 - 2*n_bg*(ux*gx + uy*gy)*k0 - g_sq = 0
+                a_q = (n_bg * math.cos(th)) ** 2
+                b_q = -2.0 * n_bg * (ux * gx + uy * gy)
+                c_q = -g_sq
+                disc = b_q * b_q - 4.0 * a_q * c_q
+                if disc >= 0 and a_q > 1e-18:
+                    k_pos = (-b_q + math.sqrt(disc)) / (2.0 * a_q)
+                    if k_pos > 0:
+                        k0_min = min(k0_min, k_pos)
+        return (k0_min * c0) / (2.0 * math.pi * 1e9)
+
+
 @dataclass
 class PatternedPlane:
-    """Patterned metallic, resistive, or tunable sheet at a specific stack interface.
+    """Patterned metallic, resistive, tunable, or complementary slot sheet at a stack interface.
 
     interface_idx:
       - 0 = bottom of layer 0
       - k = top of layer k-1 / bottom of layer k
       - len(dielectric_layers) = top interface facing upper free space (default)
+
+    is_aperture:
+      - False (default): `geometry` represents conducting/resistive patches (EFIE-MoM).
+      - True: `geometry` represents open slots/apertures cut into a conducting screen (Slot MFIE-MoM).
     """
 
     geometry: BaseGeometry
@@ -224,6 +328,7 @@ class PatternedPlane:
     interface_idx: Optional[int] = None  # None => top air-dielectric interface
     lumped_ports: list[LumpedPortSpec] = field(default_factory=list)
     label: str = "metal_top"
+    is_aperture: bool = False
 
 
 @dataclass
@@ -240,14 +345,15 @@ class MetasurfaceStack:
     vias: list[ViaSpec] = field(default_factory=list)
     description: str = ""
     doi: Optional[str] = None
+    lattice: Optional[BravaisLattice] = None
+
+    def resolved_lattice(self) -> BravaisLattice:
+        if self.lattice is not None:
+            return self.lattice
+        return BravaisLattice.rectangular(self.period_x_m, self.period_y_m)
 
     def unit_cell_box(self) -> Polygon:
-        return box(
-            -0.5 * self.period_x_m,
-            -0.5 * self.period_y_m,
-            0.5 * self.period_x_m,
-            0.5 * self.period_y_m,
-        )
+        return self.resolved_lattice().unit_cell_polygon()
 
     def resolved_interface_idx(self, plane: PatternedPlane) -> int:
         return len(self.dielectric_layers) if plane.interface_idx is None else plane.interface_idx

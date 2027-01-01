@@ -1,5 +1,11 @@
-"""Electromagnetic periodic metasurface solvers (RWG EFIE-MoM, 2D/Anisotropic RCWA, 3D NGSolve FEM)."""
+"""Electromagnetic periodic metasurface solvers (RWG EFIE-MoM, Slot MFIE, Ewald, Berreman 4x4 TMM, Li-RCWA, 3D NGSolve FEM)."""
 
+from metasurface_sim.solvers.berreman_tmm import solve_berreman_tmm
+from metasurface_sim.solvers.ewald import (
+    ewald_periodic_greens_2d,
+    ewald_spectral_cutoff_estimate,
+    optimal_ewald_parameter,
+)
 from metasurface_sim.solvers.fem_ngsolve import HAS_NGSOLVE, solve_fem_ngsolve
 from metasurface_sim.solvers.multilayer_green import (
     MultilayerSpectralData,
@@ -15,6 +21,7 @@ from metasurface_sim.solvers.rwg_mom import (
     compute_rwg_fourier_matrices,
     solve_rwg_mom,
 )
+from metasurface_sim.solvers.slot_mfie import solve_slot_mfie
 
 __all__ = [
     "HAS_NGSOLVE",
@@ -27,6 +34,11 @@ __all__ = [
     "build_rwg_gram_matrix",
     "compute_rwg_fourier_matrices",
     "solve_rwg_mom",
+    "solve_slot_mfie",
     "solve_rcwa",
+    "solve_berreman_tmm",
     "solve_fem_ngsolve",
+    "ewald_periodic_greens_2d",
+    "optimal_ewald_parameter",
+    "ewald_spectral_cutoff_estimate",
 ]

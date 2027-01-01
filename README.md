@@ -1,33 +1,44 @@
-# metasurface-sim (v1.0.0)
+# metasurface-sim (v2.0.0)
 
-**Publication-grade hybrid Python electromagnetic simulator for benchmarking periodic microwave and terahertz metasurfaces.**
+**Publication-grade multi-paradigm Python electromagnetic simulator for designing and benchmarking periodic microwave and terahertz metasurfaces.**
 
-Built for independent verification of published metasurface absorbers, polarization converters, all-dielectric Mie/grating structures, chiral/asymmetric transmitters, and tunable THz/microwave designs (`exp(+j*omega*t)` convention throughout).
+Built for independent verification and design of metasurface absorbers, polarization converters, complementary slot FSS, all-dielectric Mie/grating structures, chiral/magneto-optical isolators, and tunable THz/microwave designs (`exp(+j*omega*t)` convention throughout, strictly **MIT-licensed** with CPU + optional GPU support).
 
-## Features (Complete v1.0.0 — Milestones 1–4)
+## Features (v2.0.0 — Milestones 1–6 / Track A Complete)
 
-- **Three Independent Periodic EM Solvers (Shared `SimulationResult` API):**
-  1. **Conformal Periodic RWG EFIE-MoM** (`solve_rwg_mom`): Numba-JIT closed-form triangle Fourier transforms + BLAS `ZGEMM` + exact multilayer spectral Green's function + native delta-gap lumped RLC/PIN/varactor ports + vertical vias + automatic relative-convergence harmonic selection.
-  2. **Enhanced 2D / Anisotropic RCWA** (`solve_rcwa`): Li's inverse Fourier factorization rule for patterned volumetric dielectrics, full diagonal anisotropy $(\varepsilon_{xx}, \varepsilon_{yy}, \varepsilon_{zz})$, overflow-safe Redheffer Star Product S-matrix cascade, and exact zero-thickness sheet-admittance S-matrices.
-  3. **3D Volumetric Periodic $H(\text{curl})$ FEM Cross-Validator** (`solve_fem_ngsolve`, optional `pip install metasurface-sim[fem]`): NGSolve Nédélec edge elements on true 3D periodic tetrahedral meshes with Bloch-shifted oblique incidence, extruded 3D `DielectricInclusion`s, PEC Dirichlet surfaces, and finite-impedance IBC sheets.
-- **Dispersive, Anisotropic & Tunable Material Library** (`metasurface_sim.materials`):
-  - `ConstantDielectric`, causal `DjordjevicSarkarDielectric`, `AnisotropicDielectric`, `TabulatedDielectric`, `PEC`, `ResistiveSheet`, finite-thickness `LossyMetal`, `DrudeMetal`, Kubo `GrapheneKubo`, `VO2Model`, `InSbModel`, `LumpedLoad`.
+- **Multi-Paradigm Pluggable Solver Architecture (`metasurface_sim.backends`):**
+  - Unified `SolverBackend` protocol, `BACKEND_REGISTRY`, smart auto-router (`cross_validate_solvers(..., solvers="auto")`), hardware detector (`msim doctor`), strict MIT/GPL license isolation guardrail, and automatic `exp(+j*omega*t) <-> exp(-i*omega*t)` `ConventionBridge`.
+  - **5 Native / In-Process Solvers:**
+    1. **Conformal Periodic RWG EFIE-MoM** (`rwg_mom`): Numba-JIT triangle Fourier transforms + BLAS `ZGEMM` + multilayer Green's function + **arbitrary 2D Bravais lattices** (rectangular, hexagonal, oblique) + delta-gap lumped RLC/PIN/varactor ports + vertical vias.
+    2. **Dual Slot / Aperture MFIE-MoM** (`slot_mfie`): expands magnetic surface currents strictly over perforated PEC apertures (5–20× fewer unknowns for Babinet complementary metasurfaces; machine-precision duality with `rwg_mom`).
+    3. **Exact Berreman 4×4 Full-Tensor TMM** (`berreman_tmm`): overflow-safe 4×4 Redheffer S-matrix cascade for arbitrary $3\times 3$ anisotropic, gyrotropic, magnetized graphene/InSb, and Pasteur chiral multilayer stacks.
+    4. **Enhanced 2D / Anisotropic RCWA** (`rcwa`): Li's inverse Fourier factorization for patterned volumetric dielectrics, diagonal anisotropy, and Redheffer S-matrix cascade.
+    5. **3D Volumetric Periodic $H(\text{curl})$ FEM** (`fem_ngsolve`, optional `pip install metasurface-sim[fem]`): NGSolve Nédélec edge elements on periodic 3D tetrahedral meshes.
+  - **2D Periodic Ewald Green's Function** (`ewald_periodic_greens_2d`): exponentially convergent spatial–spectral Green's function for arbitrary 2D Bravais lattices.
+  - **3 External Solver Bridges & Offline Exporters (`msim export-solver`):**
+    - **AWS Palace 3D Periodic FEM** (`palace_fem`, Apache-2.0, CPU MPI + GPU CUDA/ROCm): periodic Gmsh `.geo` + `palace_config.json` (Floquet ports, lumped ports, AMR, AFS) + `port-floquet-S.csv` parser.
+    - **openEMS 3D EC-FDTD** (`openems_fdtd`, strictly isolated GPLv3 subprocess): graded Yee mesh + lumped RLC + PEC/PMC unit-cell waveguide runner (open-source CST FIT counterpart).
+    - **Meep 3D Bloch-Periodic FDTD** (`meep_fdtd`, strictly isolated GPLv2 subprocess): dispersive/oblique FDTD runner with automatic `exp(-i*omega*t)` → `exp(+j*omega*t)` conversion.
+- **Dispersive, Full-Tensor Anisotropic, Chiral, Gyrotropic & Tunable Material Library** (`metasurface_sim.materials`):
+  - `ConstantDielectric`, causal `DjordjevicSarkarDielectric`, `AnisotropicDielectric`, `FullTensorDielectric` (arbitrary $3\times 3$ / Euler-rotated crystals), `ChiralDielectric`, `MagnetizedInSb`, `TabulatedDielectric`, `PEC`, `ResistiveSheet`, finite-thickness `LossyMetal`, `DrudeMetal`, Kubo `GrapheneKubo`, `MagnetizedGraphene` (Hall tensor $\sigma_{xy}$), `VO2Model`, `InSbModel`, `LumpedLoad`.
 - **Quantitative Benchmark & Publication-Audit Harness** (`metasurface_sim.benchmark`):
   - CST/HFSS Touchstone `.s2p`/`.s4p` I/O (`RI`/`MA`/`DB`), WebPlotDigitizer CSV loader, RMSE / MAE / Pearson $r$ / resonance peak shift ($\Delta f_{\text{res}}$), automated $A_{\text{co}}$ vs. $A_{\text{true}}$ cross-pol omission audit, mesh/harmonic convergence studies, and multi-solver cross-validation reports.
-- **Physical Post-Processing, Sweeps & IEEE/MDPI Figure Suite** (`analysis`, `sweep`, `plotting`):
-  - NRW/Smith effective parameter retrieval ($z_{\text{eff}}, n_{\text{eff}}, \varepsilon_{\text{eff}}, \mu_{\text{eff}}$), Rozanov causal thickness bound, exact per-channel power-loss breakdown (sheets vs. lumped SMD resistors vs. dielectric/ground), 2D $\mathbf{J}_s$/$\mathbf{E}_t$ field maps, RLC equivalent-circuit fitting, 1D parametric & oblique angular sweeps, and 300 DPI / vector PDF IEEE figures.
+- **Physical Post-Processing, Multipoles, Sweeps & IEEE/MDPI Figure Suite** (`analysis`, `sweep`, `plotting`):
+  - NRW/Smith effective parameter retrieval, Rozanov causal thickness bound, **exact Cartesian multipole decomposition** (`compute_multipole_decomposition`: ED, MD, Toroidal TD, ED+TD anapole, EQ, MQ), exact per-channel power-loss breakdown, 2D $\mathbf{J}_s$/$\mathbf{E}_t$ field maps, RLC equivalent-circuit fitting, 1D parametric & oblique angular sweeps, and 300 DPI / vector PDF IEEE figures.
 - **CAD I/O, Figure 1 Image Tracer & Commercial EM Exporters** (`metasurface_sim.io`):
   - Bidirectional DXF (`ezdxf`), GDSII (`gdstk`), and SVG import/export with automatic hole preservation.
-  - **Figure 1 Image-to-Geometry Tracer** (`trace_unit_cell_image`): converts cropped top-view paper figures (`auto`, `dark`, `light`, `hsv_gold`) via C++ marching squares (`contourpy`) directly into conformal Shapely polygons, automatically scores $C_4$ & $x/y$ mirror symmetry cross-pol risk, and runs full-wave RWG EFIE-MoM.
-  - **CST Studio Suite VBA (`.bas`) & Ansys HFSS PyAEDT (`.py`) Exporters**: generates ready-to-run 2-mode Floquet verification scripts with automatic Touchstone export for any arbitrary `MetasurfaceStack`.
+  - **Figure 1 Image-to-Geometry Tracer** (`trace_unit_cell_image`) + **CST Studio Suite VBA (`.bas`) & Ansys HFSS PyAEDT (`.py`) Exporters**.
 
 ## Quick Start
 
 ```bash
 pip install -e ".[fem,cad,dev]"
+msim doctor
 msim list-presets
 msim run --preset zhou_2019_wrcm --solver rwg_mom --s2p-out zhou2019.s2p
 msim cross-validate --preset all_dielectric_grating --solvers rcwa,fem --metric abs_rxx
+msim export-solver --preset symmetric_patch --engine palace --out-dir outputs/palace_job
+msim export-solver --preset resistor_loaded_absorber --engine openems --out-dir outputs/openems_job
 msim analyze --preset resistor_loaded_absorber --out-dir outputs/resistor_study
 msim sweep-angle --preset symmetric_patch --thetas 0,15,30,45,60 --out-dir outputs/angle_study
 msim export-cad --preset zhou_2019_wrcm --out-dir outputs/zhou_cad

@@ -1,7 +1,7 @@
 # `metasurface-sim` v1.0.0 — Enterprise Technical Reference & User Manual
 
 > **Hybrid Full-Wave Python Electromagnetic Simulator for Periodic Microwave & Terahertz Metasurfaces**
-> **Version:** `v1.0.0` | **Time-Harmonic Convention:** $e^{+j\omega t}$ | **Build Date:** `2026-12-26`
+> **Version:** `v1.0.0` | **Time-Harmonic Convention:** $e^{+j\omega t}$ | **Build Date:** `2027-01-01`
 > **Solvers:** Conformal Periodic RWG EFIE-MoM · 2D Anisotropic Li-RCWA · 3D Volumetric NGSolve $H(\text{curl})$ FEM
 > **Interactive HTML Edition:** Open [`docs/USER_MANUAL.html`](USER_MANUAL.html) in any browser for sidebar navigation, full-text search, KaTeX math rendering, interactive Mermaid diagrams, and offline embedded figures.
 

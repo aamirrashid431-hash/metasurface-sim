@@ -1,19 +1,46 @@
-"""metasurface-sim: Publication-grade periodic metasurface electromagnetic simulator."""
+"""metasurface-sim: Publication-grade multi-paradigm periodic metasurface electromagnetic simulator."""
 
 from metasurface_sim.analysis import (
     EffectiveParameters,
+    MultipoleDecomposition,
     NearFieldMap,
     PowerLossBreakdown,
     RLCBranch,
     RLCEquivalentCircuit,
     RozanovReport,
     SurfaceCurrentMap,
+    compute_multipole_decomposition,
     compute_power_loss_breakdown,
     compute_rozanov_bound,
     fit_rlc_equivalent_circuit,
     reconstruct_surface_currents,
     reconstruct_tangential_e_field,
     retrieve_effective_parameters,
+)
+from metasurface_sim.backends import (
+    BACKEND_REGISTRY,
+    BackendCapabilities,
+    BackendRegistry,
+    BerremanTMMBackend,
+    ConventionBridge,
+    GateCheckResult,
+    MeepFDTDBackend,
+    NGSolveFEMBackend,
+    OpenEMSFDTDBackend,
+    PalaceFEMBackend,
+    RCWABackend,
+    RWGMomBackend,
+    SlotMFIEBackend,
+    SolverBackend,
+    detect_compute_hardware,
+    export_meep_script,
+    export_openems_script,
+    export_palace_project,
+    parse_meep_result_json,
+    parse_openems_result_json,
+    parse_palace_floquet_csv,
+    resolve_device,
+    run_backend_analytical_gate,
 )
 from metasurface_sim.benchmark import (
     ConvergenceReport,
@@ -33,6 +60,7 @@ from metasurface_sim.benchmark import (
 )
 from metasurface_sim.constants import C0, EPS0, ETA0, MU0, Y0
 from metasurface_sim.geometry.cad import (
+    BravaisLattice,
     DielectricInclusion,
     DielectricLayerSpec,
     LumpedPortSpec,
@@ -55,18 +83,38 @@ from metasurface_sim.geometry.cad import (
 )
 from metasurface_sim.geometry.mesher import RWGMesh, mesh_patterned_plane
 from metasurface_sim.geometry.presets import PRESET_REGISTRY, default_freq_grid, get_preset
+from metasurface_sim.io import (
+    HAS_EZDXF,
+    HAS_GDSTK,
+    SymmetryAnalysis,
+    TracedGeometryResult,
+    analyze_geometry_symmetry,
+    export_cst_vba,
+    export_dxf,
+    export_gds,
+    export_hfss_pyaedt,
+    export_svg,
+    load_dxf_geometry,
+    load_gds_geometry,
+    load_svg_geometry,
+    trace_unit_cell_image,
+)
 from metasurface_sim.materials import (
     PEC,
     AnisotropicDielectric,
+    ChiralDielectric,
     ConductorMaterial,
     ConstantDielectric,
     DielectricMaterial,
     DjordjevicSarkarDielectric,
     DrudeMetal,
+    FullTensorDielectric,
     GrapheneKubo,
     InSbModel,
     LossyMetal,
     LumpedLoad,
+    MagnetizedGraphene,
+    MagnetizedInSb,
     ResistiveSheet,
     TabulatedDielectric,
     VO2Model,
@@ -84,21 +132,11 @@ from metasurface_sim.plotting import (
     plot_rlc_fit,
     plot_surface_current_map,
 )
-from metasurface_sim.io import (
-    HAS_EZDXF,
-    HAS_GDSTK,
-    SymmetryAnalysis,
-    TracedGeometryResult,
-    analyze_geometry_symmetry,
-    export_cst_vba,
-    export_dxf,
-    export_gds,
-    export_hfss_pyaedt,
-    export_svg,
-    load_dxf_geometry,
-    load_gds_geometry,
-    load_svg_geometry,
-    trace_unit_cell_image,
+from metasurface_sim.solvers.berreman_tmm import solve_berreman_tmm
+from metasurface_sim.solvers.ewald import (
+    ewald_periodic_greens_2d,
+    ewald_spectral_cutoff_estimate,
+    optimal_ewald_parameter,
 )
 from metasurface_sim.solvers.fem_ngsolve import HAS_NGSOLVE, solve_fem_ngsolve
 from metasurface_sim.solvers.multilayer_green import (
@@ -108,13 +146,14 @@ from metasurface_sim.solvers.multilayer_green import (
 )
 from metasurface_sim.solvers.rcwa import solve_rcwa
 from metasurface_sim.solvers.rwg_mom import SimulationResult, solve_rwg_mom
+from metasurface_sim.solvers.slot_mfie import solve_slot_mfie
 from metasurface_sim.sweep import (
     ParametricSweepResult,
     run_angular_sweep,
     run_parametric_sweep,
 )
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 __all__ = [
     "__version__",
@@ -128,6 +167,9 @@ __all__ = [
     "ConstantDielectric",
     "DjordjevicSarkarDielectric",
     "AnisotropicDielectric",
+    "FullTensorDielectric",
+    "ChiralDielectric",
+    "MagnetizedInSb",
     "TabulatedDielectric",
     "ConductorMaterial",
     "PEC",
@@ -135,6 +177,7 @@ __all__ = [
     "LossyMetal",
     "DrudeMetal",
     "GrapheneKubo",
+    "MagnetizedGraphene",
     "VO2Model",
     "InSbModel",
     "LumpedLoad",
@@ -154,6 +197,7 @@ __all__ = [
     "polygon",
     "union",
     "difference",
+    "BravaisLattice",
     "LumpedPortSpec",
     "ViaSpec",
     "DielectricInclusion",
@@ -172,8 +216,37 @@ __all__ = [
     "compute_multilayer_greens",
     "SimulationResult",
     "solve_rwg_mom",
+    "solve_slot_mfie",
     "solve_rcwa",
+    "solve_berreman_tmm",
     "solve_fem_ngsolve",
+    "ewald_periodic_greens_2d",
+    "optimal_ewald_parameter",
+    "ewald_spectral_cutoff_estimate",
+    # Multi-Paradigm Pluggable Backends & Bridges
+    "BACKEND_REGISTRY",
+    "BackendCapabilities",
+    "BackendRegistry",
+    "ConventionBridge",
+    "GateCheckResult",
+    "SolverBackend",
+    "RWGMomBackend",
+    "SlotMFIEBackend",
+    "RCWABackend",
+    "BerremanTMMBackend",
+    "NGSolveFEMBackend",
+    "PalaceFEMBackend",
+    "OpenEMSFDTDBackend",
+    "MeepFDTDBackend",
+    "detect_compute_hardware",
+    "resolve_device",
+    "run_backend_analytical_gate",
+    "export_palace_project",
+    "parse_palace_floquet_csv",
+    "export_openems_script",
+    "parse_openems_result_json",
+    "export_meep_script",
+    "parse_meep_result_json",
     # Benchmark & Cross-Validation
     "TouchstoneData",
     "CurveComparison",
@@ -191,6 +264,7 @@ __all__ = [
     "cross_validate_solvers",
     # Analysis & Post-Processing
     "EffectiveParameters",
+    "MultipoleDecomposition",
     "RozanovReport",
     "PowerLossBreakdown",
     "SurfaceCurrentMap",
@@ -198,6 +272,7 @@ __all__ = [
     "RLCBranch",
     "RLCEquivalentCircuit",
     "retrieve_effective_parameters",
+    "compute_multipole_decomposition",
     "compute_rozanov_bound",
     "compute_power_loss_breakdown",
     "reconstruct_surface_currents",

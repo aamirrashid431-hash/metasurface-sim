@@ -42,6 +42,28 @@ class DielectricMaterial(BaseModel, ABC):
         """Return complex relative permeability under exp(+j*w*t)."""
         return 1.0 + 0.0j
 
+    def eps_matrix(self, freq_ghz: float) -> np.ndarray:
+        """Return full 3x3 complex relative permittivity tensor under exp(+j*w*t)."""
+        ex, ey, ez = self.eps_tensor(freq_ghz)
+        return np.diag([ex, ey, ez]).astype(np.complex128)
+
+    def mu_matrix(self, freq_ghz: float) -> np.ndarray:
+        """Return full 3x3 complex relative permeability tensor under exp(+j*w*t)."""
+        m = self.mu_r(freq_ghz)
+        return np.diag([m, m, m]).astype(np.complex128)
+
+    def xi_matrix(self, freq_ghz: float) -> np.ndarray:
+        """Return 3x3 normalized magnetoelectric tensor xi in D = eps0*(eps*E + xi*(eta0*H))."""
+        return np.zeros((3, 3), dtype=np.complex128)
+
+    def zeta_matrix(self, freq_ghz: float) -> np.ndarray:
+        """Return 3x3 normalized magnetoelectric tensor zeta in B = mu0*(mu*H + zeta*(E/eta0))."""
+        return np.zeros((3, 3), dtype=np.complex128)
+
+    @property
+    def is_full_tensor(self) -> bool:
+        return False
+
 
 class ConstantDielectric(DielectricMaterial):
     """Frequency-independent dielectric with constant er and loss tangent tan_d."""
@@ -143,6 +165,168 @@ class TabulatedDielectric(DielectricMaterial):
         )
 
 
+def _euler_rotation_zyz(alpha_deg: float, beta_deg: float, gamma_deg: float) -> np.ndarray:
+    """Intrinsic Z-Y-Z Euler rotation matrix R (3x3 real orthogonal)."""
+    a, b, g = math.radians(alpha_deg), math.radians(beta_deg), math.radians(gamma_deg)
+    ca, sa = math.cos(a), math.sin(a)
+    cb, sb = math.cos(b), math.sin(b)
+    cg, sg = math.cos(g), math.sin(g)
+    rz1 = np.array([[ca, -sa, 0.0], [sa, ca, 0.0], [0.0, 0.0, 1.0]])
+    ry = np.array([[cb, 0.0, sb], [0.0, 1.0, 0.0], [-sb, 0.0, cb]])
+    rz2 = np.array([[cg, -sg, 0.0], [sg, cg, 0.0], [0.0, 0.0, 1.0]])
+    return rz1 @ ry @ rz2
+
+
+class FullTensorDielectric(DielectricMaterial):
+    """General 3x3 full-tensor anisotropic, gyrotropic, or bianisotropic medium under exp(+j*w*t).
+
+    Stores real and imaginary parts of 3x3 eps_r, mu_r, and optional Pasteur chirality kappa
+    (or explicit xi, zeta 3x3 tensors) as JSON-serializable nested lists.
+    """
+
+    name: str = "FullTensorDielectric"
+    eps_real: list[list[float]] = Field(default_factory=lambda: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    eps_imag: list[list[float]] = Field(default_factory=lambda: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    mu_real: list[list[float]] = Field(default_factory=lambda: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    mu_imag: list[list[float]] = Field(default_factory=lambda: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    xi_real: list[list[float]] = Field(default_factory=lambda: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    xi_imag: list[list[float]] = Field(default_factory=lambda: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    zeta_real: list[list[float]] = Field(default_factory=lambda: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    zeta_imag: list[list[float]] = Field(default_factory=lambda: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+
+    @property
+    def is_full_tensor(self) -> bool:
+        return True
+
+    def eps_matrix(self, freq_ghz: float) -> np.ndarray:
+        return np.asarray(self.eps_real, dtype=np.float64) + 1j * np.asarray(self.eps_imag, dtype=np.float64)
+
+    def mu_matrix(self, freq_ghz: float) -> np.ndarray:
+        return np.asarray(self.mu_real, dtype=np.float64) + 1j * np.asarray(self.mu_imag, dtype=np.float64)
+
+    def xi_matrix(self, freq_ghz: float) -> np.ndarray:
+        return np.asarray(self.xi_real, dtype=np.float64) + 1j * np.asarray(self.xi_imag, dtype=np.float64)
+
+    def zeta_matrix(self, freq_ghz: float) -> np.ndarray:
+        return np.asarray(self.zeta_real, dtype=np.float64) + 1j * np.asarray(self.zeta_imag, dtype=np.float64)
+
+    def eps_r(self, freq_ghz: float) -> complex:
+        m = self.eps_matrix(freq_ghz)
+        return complex(0.5 * (m[0, 0] + m[1, 1]))
+
+    def eps_tensor(self, freq_ghz: float) -> tuple[complex, complex, complex]:
+        m = self.eps_matrix(freq_ghz)
+        return (complex(m[0, 0]), complex(m[1, 1]), complex(m[2, 2]))
+
+    @classmethod
+    def from_euler_angles(
+        cls,
+        name: str,
+        er_x: float,
+        er_y: float,
+        er_z: float,
+        *,
+        alpha_deg: float = 0.0,
+        beta_deg: float = 0.0,
+        gamma_deg: float = 0.0,
+        tan_d_x: float = 0.0,
+        tan_d_y: float = 0.0,
+        tan_d_z: float = 0.0,
+    ) -> "FullTensorDielectric":
+        """Construct a tilted uniaxial/biaxial crystal rotated by Z-Y-Z Euler angles."""
+        diag = np.diag([
+            complex(er_x, -er_x * tan_d_x),
+            complex(er_y, -er_y * tan_d_y),
+            complex(er_z, -er_z * tan_d_z),
+        ])
+        rot = _euler_rotation_zyz(alpha_deg, beta_deg, gamma_deg)
+        eps_rot = rot @ diag @ rot.T
+        return cls(name=name, eps_real=eps_rot.real.tolist(), eps_imag=eps_rot.imag.tolist())
+
+
+class ChiralDielectric(DielectricMaterial):
+    """Reciprocal isotropic Pasteur chiral slab under exp(+j*w*t):
+    D = eps0*(eps_r*E - j*kappa*(eta0*H)),  B = mu0*(mu_r*H + j*kappa*(E/eta0))
+    Eigen-refractive indices: n_+/- = sqrt(eps_r * mu_r) +/- kappa.
+    """
+
+    name: str = "ChiralMedium"
+    er: float = Field(2.5, gt=0.0)
+    tan_d: float = Field(0.0, ge=0.0)
+    mu: float = Field(1.0, gt=0.0)
+    tan_d_m: float = Field(0.0, ge=0.0)
+    kappa: float = Field(0.1, description="Pasteur chirality parameter (real part)")
+    kappa_imag: float = Field(0.0, description="Imaginary chirality (circular dichroism loss)")
+
+    @property
+    def is_full_tensor(self) -> bool:
+        return True
+
+    def eps_r(self, freq_ghz: float) -> complex:
+        return complex(self.er, -self.er * self.tan_d)
+
+    def mu_r(self, freq_ghz: float) -> complex:
+        return complex(self.mu, -self.mu * self.tan_d_m)
+
+    def xi_matrix(self, freq_ghz: float) -> np.ndarray:
+        k_c = complex(self.kappa, -self.kappa_imag)
+        return (-1j * k_c) * np.eye(3, dtype=np.complex128)
+
+    def zeta_matrix(self, freq_ghz: float) -> np.ndarray:
+        k_c = complex(self.kappa, -self.kappa_imag)
+        return (+1j * k_c) * np.eye(3, dtype=np.complex128)
+
+
+class MagnetizedInSb(DielectricMaterial):
+    """Magneto-optical THz Indium Antimonide under static DC bias B0*z_hat (Faraday configuration).
+
+    Gyrotropic permittivity tensor under exp(+j*w*t):
+        [[eps_1, -j*eps_2, 0],
+         [+j*eps_2, eps_1, 0],
+         [0,        0,  eps_3]]
+    where omega_c = e*B0 / m*. Produces nonreciprocal Faraday rotation and THz isolation.
+    """
+
+    name: str = "MagnetizedInSb"
+    b0_tesla: float = Field(0.5, description="Static magnetic bias B0 along +z in Tesla")
+    temperature_k: float = Field(300.0, gt=50.0, lt=700.0)
+    eps_inf: float = 15.6
+    gamma_rad_s: float = math.pi * 1e11
+    m_eff_ratio: float = 0.015
+    bandgap_ev: float = 0.26
+
+    @property
+    def is_full_tensor(self) -> bool:
+        return True
+
+    def carrier_density_m3(self) -> float:
+        t = self.temperature_k
+        return 5.76e20 * (t**1.5) * math.exp(-(self.bandgap_ev * Q_E) / (2.0 * K_B * t))
+
+    def eps_matrix(self, freq_ghz: float) -> np.ndarray:
+        w = ghz_to_omega(freq_ghz)
+        n = self.carrier_density_m3()
+        m_star = self.m_eff_ratio * M_E
+        wp2 = (n * Q_E * Q_E) / (EPS0 * m_star)
+        wc = (Q_E * self.b0_tesla) / m_star
+        w_eff = complex(w, -self.gamma_rad_s)
+        denom = w * (w_eff * w_eff - wc * wc)
+        eps_1 = self.eps_inf - (wp2 * w_eff) / denom
+        eps_2 = -(wp2 * wc) / denom
+        eps_3 = self.eps_inf - wp2 / (w * w_eff)
+        return np.array(
+            [
+                [eps_1, -1j * eps_2, 0.0j],
+                [+1j * eps_2, eps_1, 0.0j],
+                [0.0j, 0.0j, eps_3],
+            ],
+            dtype=np.complex128,
+        )
+
+    def eps_r(self, freq_ghz: float) -> complex:
+        return complex(self.eps_matrix(freq_ghz)[0, 0])
+
+
 # =============================================================================
 # Conductive, Plasmonic & Tunable Surface/Bulk Models
 # =============================================================================
@@ -160,6 +344,15 @@ class ConductorMaterial(BaseModel, ABC):
     def surface_conductivity(self, freq_ghz: float, thickness_m: float = 35e-6) -> complex:
         zs = self.surface_impedance(freq_ghz, thickness_m=thickness_m)
         return complex(1e18, 0.0) if abs(zs) < 1e-18 else 1.0 / zs
+
+    def conductivity_tensor(self, freq_ghz: float, thickness_m: float = 35e-6) -> np.ndarray:
+        """Return 2x2 tangential surface conductivity tensor [[s_xx, s_xy], [s_yx, s_yy]] (S)."""
+        s = self.surface_conductivity(freq_ghz, thickness_m=thickness_m)
+        return np.array([[s, 0.0j], [0.0j, s]], dtype=np.complex128)
+
+    @property
+    def is_gyrotropic(self) -> bool:
+        return False
 
     def bulk_eps_r(self, freq_ghz: float, thickness_m: float = 35e-6) -> complex:
         """Equivalent bulk complex relative permittivity for volumetric RCWA/FEM solvers."""
@@ -288,6 +481,48 @@ class GrapheneKubo(ConductorMaterial):
         im_inter = (1.0 / (2.0 * math.pi)) * math.log(max(num, 1e-60) / max(den, 1e-60))
         sigma_inter = pref * complex(re_inter, im_inter)
         return sigma_intra + sigma_inter
+
+    def surface_impedance(self, freq_ghz: float, thickness_m: float = 1e-9) -> complex:
+        return 1.0 / self.surface_conductivity(freq_ghz, thickness_m=thickness_m)
+
+
+class MagnetizedGraphene(ConductorMaterial):
+    """Magnetically biased monolayer graphene with gyrotropic Hall conductivity tensor under exp(+j*w*t).
+
+    Under perpendicular static bias B0*z_hat, cyclotron frequency omega_c = e*B0*v_F^2 / mu_c:
+        sigma_xx = sigma_0 * (gamma_s + j*w) / ((gamma_s + j*w)^2 + omega_c^2)
+        sigma_xy = sigma_0 * omega_c         / ((gamma_s + j*w)^2 + omega_c^2)
+    Tensor: [[sigma_xx, sigma_xy], [-sigma_xy, sigma_xx]].
+    """
+
+    name: str = "MagnetizedGraphene"
+    mu_c_ev: float = Field(0.5, gt=0.0, description="Chemical potential / Fermi level in eV")
+    tau_ps: float = Field(0.5, gt=0.0, description="Electron relaxation time in picoseconds")
+    b0_tesla: float = Field(1.0, description="Perpendicular static magnetic bias B0 in Tesla")
+    temperature_k: float = Field(300.0, gt=0.0)
+    v_fermi_m_s: float = Field(1.0e6, gt=0.0)
+
+    @property
+    def is_gyrotropic(self) -> bool:
+        return abs(self.b0_tesla) > 1e-15
+
+    def conductivity_tensor(self, freq_ghz: float, thickness_m: float = 1e-9) -> np.ndarray:
+        w = ghz_to_omega(freq_ghz)
+        gamma_s = 1.0 / (self.tau_ps * 1e-12)
+        mu_c_j = self.mu_c_ev * Q_E
+        kbt = K_B * self.temperature_k
+        ratio = mu_c_j / kbt
+        log_term = math.log(math.exp(-ratio) + 1.0) if ratio < 700 else 0.0
+        sigma_0 = (Q_E**2 * kbt / (math.pi * HBAR**2)) * (ratio + 2.0 * log_term)
+        wc = (Q_E * self.b0_tesla * (self.v_fermi_m_s**2)) / mu_c_j
+        s_jw = complex(gamma_s, w)
+        denom = s_jw * s_jw + wc * wc
+        s_xx = sigma_0 * s_jw / denom
+        s_xy = sigma_0 * wc / denom
+        return np.array([[s_xx, s_xy], [-s_xy, s_xx]], dtype=np.complex128)
+
+    def surface_conductivity(self, freq_ghz: float, thickness_m: float = 1e-9) -> complex:
+        return complex(self.conductivity_tensor(freq_ghz, thickness_m=thickness_m)[0, 0])
 
     def surface_impedance(self, freq_ghz: float, thickness_m: float = 1e-9) -> complex:
         return 1.0 / self.surface_conductivity(freq_ghz, thickness_m=thickness_m)
