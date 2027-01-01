@@ -1,8 +1,8 @@
-# `metasurface-sim` v1.0.0 — Enterprise Technical Reference & User Manual
+# `metasurface-sim` v1.1.0 — Enterprise Technical Reference & User Manual
 
 > **Hybrid Full-Wave Python Electromagnetic Simulator for Periodic Microwave & Terahertz Metasurfaces**
-> **Version:** `v1.0.0` | **Time-Harmonic Convention:** $e^{+j\omega t}$ | **Build Date:** `2027-01-01`
-> **Solvers:** Conformal Periodic RWG EFIE-MoM · 2D Anisotropic Li-RCWA · 3D Volumetric NGSolve $H(\text{curl})$ FEM
+> **Version:** `v1.1.0` | **Time-Harmonic Convention:** $e^{+j\omega t}$ | **Build Date:** `2027-01-01`
+> **Solvers:** Conformal Periodic RWG EFIE-MoM · Aperture MFIE-MoM · 2D Anisotropic Li-RCWA · 3D Volumetric NGSolve $H(\text{curl})$ FEM
 > **Interactive HTML Edition:** Open [`docs/USER_MANUAL.html`](USER_MANUAL.html) in any browser for sidebar navigation, full-text search, KaTeX math rendering, interactive Mermaid diagrams, and offline embedded figures.
 
 ---
@@ -29,7 +29,8 @@
   - [4.2 Conformal Periodic RWG EFIE-MoM Solver (`rwg_mom.py`)](#42-conformal-periodic-rwg-efie-mom-solver-rwgmompy)
   - [4.3 Enhanced 2D / Anisotropic RCWA Solver (`rcwa.py`)](#43-enhanced-2d-anisotropic-rcwa-solver-rcwapy)
   - [4.4 3D Volumetric Periodic $H(\text{curl})$ FEM Cross-Validator (`fem_ngsolve.py`)](#44-3d-volumetric-periodic-htextcurl-fem-cross-validator-femngsolvepy)
-  - [4.5 Unified Scattering Observables (`SimulationResult`)](#45-unified-scattering-observables-simulationresult)
+  - [4.5 Multilayer Periodic Aperture MFIE-MoM Solver (`aperture_mfie.py`, v1.1.0)](#45-multilayer-periodic-aperture-mfie-mom-solver-aperturemfiepy-v110)
+  - [4.6 Unified Scattering Observables (`SimulationResult`)](#46-unified-scattering-observables-simulationresult)
 - **[Chapter 5: Physical Post-Processing, Sweeps & Publication Figures](#chapter-5-physical-post-processing-sweeps-publication-figures)**
   - [5.1 NRW / Smith Effective Parameter Retrieval (`retrieve_effective_parameters`)](#51-nrw-smith-effective-parameter-retrieval-retrieveeffectiveparameters)
   - [5.2 Rozanov Causal Thickness Limit (`compute_rozanov_bound`)](#52-rozanov-causal-thickness-limit-computerozanovbound)
@@ -505,20 +506,35 @@ where $\nabla_{\pm\mathbf{k}}\times\mathbf{w} = \nabla\times\mathbf{w} \mp j\mat
 
 ---
 
-## 4.5 Unified Scattering Observables (`SimulationResult`)
+## 4.5 Multilayer Periodic Aperture MFIE-MoM Solver (`aperture_mfie.py`, v1.1.0)
 
-All three solvers output the identical `SimulationResult` container:
+For slotted screens and narrow-aperture frequency-selective / chiral metasurfaces where the metallic fill factor approaches unity (e.g., narrow twisted V-slots in a full copper sheet), discretizing electric currents $\mathbf{J}_s$ over the metallic complement requires thousands of RWG edges and high Floquet orders. `solve_aperture_mfie` solves the dual **Magnetic Field Integral Equation (MFIE)** using Schelkunoff's equivalence principle:
+
+1. Close every patterned aperture $\Omega_p^{\text{ap}} = \text{Cell} \setminus \Omega_p^{\text{metal}}$ with a PEC sheet and place opposite equivalent magnetic surface currents $\mathbf{M}_p^\pm = \pm \mathbf{E}_{t,p} \times \hat{\mathbf{z}}$ on its upper and lower faces, guaranteeing tangential $\mathbf{E}_t$ continuity automatically.
+2. Expand $\mathbf{M}_p(\mathbf{r}) = \sum_j V_{p,j}\,\mathbf{f}_{p,j}^{\text{per}}(\mathbf{r})$ strictly on the narrow aperture triangles (typically $10\text{–}20\times$ fewer DOF than EFIE) with zero-normal boundary condition along the surrounding PEC walls.
+3. Enforce tangential $\mathbf{H}_t$ continuity across each aperture via the overflow-safe multilayer short-circuit cavity admittance dyadic $\overline{\mathbf{Y}}_{pq}(\mathbf{k}_{mn})$:
+   $$\mathbf{Y}_{(p,i),(q,j)} = \frac{1}{P_x P_y}\sum_{m,n} \tilde{\mathbf{f}}_{p,i}^*(\mathbf{k}_{mn}) \cdot \overline{\mathbf{Y}}_{pq}(\mathbf{k}_{mn}) \cdot \tilde{\mathbf{f}}_{q,j}(\mathbf{k}_{mn}), \qquad \mathbf{Y}\mathbf{V} = \mathbf{I}^{\text{sc}}$$
+   where $\mathbf{I}^{\text{sc}}$ is the short-circuit tangential magnetic field induced by the incident plane wave (top or bottom illumination) on the PEC-closed screen.
+
+By electromagnetic duality, complementary patch (EFIE) and slot (MFIE) free-standing screens satisfy exact Babinet duality ($R_{xx}^{\text{slot}} + T_{yy}^{\text{patch}} = 0$, $R_{yy}^{\text{slot}} + T_{xx}^{\text{patch}} = 0$, $R_{xy}^{\text{slot}} = T_{xy}^{\text{patch}}$) to machine precision ($\sim 10^{-14}$).
+
+---
+
+## 4.6 Unified Scattering Observables (`SimulationResult`)
+
+All four solvers output the identical `SimulationResult` container:
 
 - **Power-Normalized Specular $2\times 2$ Jones Matrices**: $(R_{xx}, R_{xy}, R_{yx}, R_{yy})$ and $(T_{xx}, T_{xy}, T_{yx}, T_{yy})$. At oblique $\theta > 0$, index $0$ corresponds to TM ($\mathbf{E}_t^{\text{inc}} = \cos\theta\,\hat{\mathbf{u}}_{\text{TM}}$) and index $1$ to TE ($\mathbf{E}_t^{\text{inc}} = \hat{\mathbf{u}}_{\text{TE}}$), normalized so both carry identical incident $z$-power $P_z^{\text{inc}} = \frac{\cos\theta}{2\eta_0}$.
-- **Higher-Order Propagating Floquet Grating Lobes**: Every propagating harmonic $m \ne (0,0)$ with $k_{z0,m} > 0$ contributes exact normalized power $\frac{1}{\cos\theta}\big(\frac{k_0}{k_{z0,m}}|E_{\text{TM},m}|^2 + \frac{k_{z0,m}}{k_0}|E_{\text{TE},m}|^2\big)$ to `p_grating_ref` and `p_grating_trans`.
+- **Higher-Order Propagating Floquet Grating Lobes**: Every propagating harmonic $m \ne (0,0)$ with $k_{z0,m} > 0$ contributes exact normalized power $\frac{1}{\cos\theta}\big(\frac{k_0}{k_{z0,m}}|E_{\text{TM},m}|^2 + \frac{k_{z0,m}}{k_0}|E_{\text{TE},m}|^2\big)$ to `p_grating_ref` and `p_grating_trans`; call `floquet_diffraction_angles(px, py)` to compute exact mode cut-on frequencies and bistatic angles $\theta_{m,n}(f)$.
 - **Co-Only vs. True Physical Absorption**:
   $$A_{\text{co},x} = 1 - |R_{xx}|^2 - |T_{xx}|^2, \qquad A_{\text{true},x} = 1 - |R_{xx}|^2 - |R_{yx}|^2 - |T_{xx}|^2 - |T_{yx}|^2 - P_{\text{grating,ref},x} - P_{\text{grating,trans},x}.$$
-- **Polarization Conversion Ratio (PCR)**: $\text{PCR}_x = \frac{|R_{yx}|^2}{|R_{xx}|^2 + |R_{yx}|^2}$ (and transmission $\text{PCR}_{t,x}$).
+- **Polarization Conversion Ratio (PCR), Total Efficiency ($\eta_{\text{CPC}}$) & Extinction Ratio (PER)**: $\text{PCR}_x = \frac{|R_{yx}|^2}{|R_{xx}|^2 + |R_{yx}|^2}$, $\eta_{\text{CPC},x} = |R_{yx}|^2$ (distinguishing lossless vs. FR-4-dissipated polarizers), and `per_ref_x_db` / `per_ref_y_db` (dB).
+- **Zero-Cost Polarization-Angle Sweep**: `polarization_angle_sweep(phi_pol_deg)` analytically rotates incident linear polarization $\phi_{\text{pol}} \in [0^\circ, 90^\circ]$ at normal incidence without extra solves.
 - **Circular Polarization (IEEE RHCP/LHCP) & Axial Ratio**:
   $$\text{AR}_{\text{dB}} = 20\log_{10}\!\left(\frac{1}{|\tan\chi|}\right), \qquad \chi = \frac{1}{2}\arcsin\!\left(\frac{2\operatorname{Im}(E_x^* E_y)}{|E_x|^2 + |E_y|^2}\right).$$
 - **Asymmetric Transmission (AT)**: $\Delta_{\text{lin}}^x = |T_{yx}|^2 - |T_{xy}|^2$ and $\Delta_{\text{circ}} = |T_{RL}|^2 - |T_{LR}|^2$.
 - **Diagonal $u$-$v$ Decomposition**: $R_{uu} = \frac{1}{2}(R_{xx}+R_{yy}+R_{xy}+R_{yx})$, $R_{vv} = \frac{1}{2}(R_{xx}+R_{yy}-R_{xy}-R_{yx})$, $\Delta\phi_{uv} = \arg(R_{uu}/R_{vv})$.
-- **Physical Sanity Diagnostics**: `max_passivity_violation = max(0, max(-A_true))` and `max_reciprocity_error = max(|R_xy - R_yx|, |T_xy - T_yx|)`.
+- **Physical Sanity Diagnostics**: `max_passivity_violation = max(0, max(-A_true))` and single-side reflection reciprocity `max_reciprocity_error = max(|R_xy - R_yx|)` (bi-directional Lorentz transmission reciprocity $T_{xy}^{\text{top}} = T_{yx}^{\text{bottom}}$ is verified directly by comparing `incidence_side="top"` and `incidence_side="bottom"`).
 
 ---
 
@@ -840,12 +856,12 @@ Every capability of `metasurface-sim` is accessible from the terminal via the `m
 
 | Command | Key Options | Description & Example |
 |---|---|---|
-| `msim list-presets` | — | Lists all 14 built-in analytical and published benchmark presets with default bands. |
-| `msim run` | `--preset`, `--solver [rwg_mom\|rcwa\|fem]`, `--f-min`, `--f-max`, `--n-freqs`, `--theta`, `--phi`, `--harmonics`, `--h-max-mm`, `--out <.csv\|.json>`, `--s2p-out <.s2p\|.s4p>` | Runs a single full-wave sweep and prints summary metrics.<br/>`msim run --preset zhou_2019_wrcm --solver rwg_mom --s2p-out zhou.s2p` |
-| `msim cross-validate` | `--preset`, `--solvers rwg_mom,rcwa,fem`, `--metric`, `--n-freqs`, `--theta`, `--tolerance` | Cross-validates multiple independent solvers on the same preset.<br/>`msim cross-validate --preset all_dielectric_grating --solvers rcwa,fem --metric abs_rxx` |
+| `msim list-presets` | — | Lists all 23 built-in analytical, demo, and published benchmark presets with default bands. |
+| `msim run` | `--preset`, `--solver [rwg_mom\|aperture_mfie\|rcwa\|fem]`, `--f-min`, `--f-max`, `--n-freqs`, `--theta`, `--phi`, `--harmonics`, `--h-max-mm`, `--out <.csv\|.json>`, `--s2p-out <.s2p\|.s4p>` | Runs a single full-wave sweep and prints summary metrics.<br/>`msim run --preset rashid_2021_motl_chiral_vslot --solver aperture_mfie` |
+| `msim cross-validate` | `--preset`, `--solvers rwg_mom,aperture_mfie,rcwa,fem`, `--metric`, `--n-freqs`, `--theta`, `--tolerance` | Cross-validates multiple independent solvers on the same preset.<br/>`msim cross-validate --preset all_dielectric_grating --solvers rcwa,fem --metric abs_rxx` |
 | `msim benchmark` | `--preset`, `--ref <file.s2p\|.s4p\|.csv>`, `--solver`, `--metric`, `--audit-absorption` | Compares simulation against CST/HFSS Touchstone or digitized paper CSV; `--audit-absorption` checks for omitted cross-pol.<br/>`msim benchmark --preset zhou_2019_wrcm --ref paper_fig.csv --audit-absorption` |
 | `msim converge` | `--preset`, `--solver`, `--metric`, `--n-freqs` | Runs automated harmonic or mesh convergence sweep.<br/>`msim converge --preset zhou_2019_wrcm --solver rwg_mom` |
-| `msim analyze` | `--preset`, `--f-min`, `--f-max`, `--n-freqs`, `--harmonics`, `--rlc-branches`, `--out-dir` | Runs full physics post-processing (NRW/impedance, Rozanov, power-loss, $\mathbf{J}_s$ map, RLC fit) and saves IEEE PNGs + JSON.<br/>`msim analyze --preset resistor_loaded_absorber --out-dir out/resistor` |
+| `msim analyze` | `--preset`, `--f-min`, `--f-max`, `--n-freqs`, `--harmonics`, `--rlc-branches`, `--out-dir` | Runs full physics post-processing (NRW/impedance, grating-aware Rozanov, power-loss, $\mathbf{J}_s$ map, RLC fit) and saves IEEE PNGs + JSON.<br/>`msim analyze --preset resistor_loaded_absorber --out-dir out/resistor` |
 | `msim sweep-angle` | `--preset`, `--thetas 0,15,30,45,60`, `--metric`, `--n-freqs`, `--out-dir` | Runs oblique-incidence angular stability sweep and saves heatmap + CSV.<br/>`msim sweep-angle --preset salisbury_screen --thetas 0,20,40,60 --out-dir out/angle` |
 | `msim trace-image` | `<image_path>`, `--px-mm`, `--py-mm`, `--mode [auto\|dark\|light\|hsv_gold]`, `--er`, `--tan-d`, `--thickness-mm`, `--f-min`, `--f-max`, `--n-freqs`, `--out-dir` | Traces Figure 1 unit-cell PNG/JPG, checks symmetry risk, runs RWG-MoM, and exports overlay, DXF, CST VBA, HFSS PyAEDT, and IEEE figure.<br/>`msim trace-image fig1.png --px-mm 10 --mode hsv_gold --out-dir out/traced` |
 | `msim export-cad` | `--preset`, `--out-dir` | Exports DXF, GDSII, SVG, CST Studio VBA (`.bas`), and HFSS PyAEDT (`.py`) for any preset.<br/>`msim export-cad --preset zhou_2019_wrcm --out-dir out/cad` |
@@ -861,8 +877,8 @@ Every capability of `metasurface-sim` is accessible from the terminal via the `m
 | `materials` | `DielectricMaterial`, `ConstantDielectric`, `DjordjevicSarkarDielectric`, `AnisotropicDielectric`, `TabulatedDielectric`, `ConductorMaterial`, `PEC`, `ResistiveSheet`, `LossyMetal`, `DrudeMetal`, `GrapheneKubo`, `VO2Model`, `InSbModel`, `LumpedLoad`, `get_standard_dielectric`, `get_standard_conductor` |
 | `geometry.cad` | `mm`, `um`, `nm`, `rect`, `circle`, `ring`, `square_ring`, `split_ring`, `cross`, `l_shape`, `polygon`, `union`, `difference`, `LumpedPortSpec`, `ViaSpec`, `DielectricInclusion`, `DielectricLayerSpec`, `PatternedPlane`, `MetasurfaceStack` |
 | `geometry.mesher` | `RWGMesh`, `LumpedPortBinding`, `mesh_patterned_plane` |
-| `geometry.presets` | `PRESET_REGISTRY`, `get_preset`, `default_freq_grid` (14 presets) |
-| `solvers` | `compute_multilayer_greens`, `analytical_fresnel_slab`, `solve_rwg_mom`, `solve_rcwa`, `solve_fem_ngsolve`, `HAS_NGSOLVE`, `SimulationResult`, `MultilayerSpectralData` |
+| `geometry.presets` | `PRESET_REGISTRY`, `get_preset`, `default_freq_grid` (23 presets, including 9 verified published microwave/THz benchmarks) |
+| `solvers` | `compute_multilayer_greens`, `analytical_fresnel_slab`, `solve_rwg_mom`, `solve_aperture_mfie`, `solve_rcwa`, `solve_fem_ngsolve`, `HAS_NGSOLVE`, `SimulationResult`, `MultilayerSpectralData` |
 | `benchmark` | `load_touchstone`, `save_touchstone`, `load_digitized_csv`, `extract_metric_series`, `compare_curves`, `audit_claimed_absorption_curve`, `run_convergence_study`, `cross_validate_solvers`, `TouchstoneData`, `CurveComparison`, `PaperAuditResult`, `ConvergenceReport`, `CrossValidationReport` |
 | `analysis` | `retrieve_effective_parameters`, `compute_rozanov_bound`, `compute_power_loss_breakdown`, `reconstruct_surface_currents`, `reconstruct_tangential_e_field`, `fit_rlc_equivalent_circuit`, `EffectiveParameters`, `RozanovReport`, `PowerLossBreakdown`, `SurfaceCurrentMap`, `NearFieldMap`, `RLCBranch`, `RLCEquivalentCircuit` |
 | `sweep` | `run_parametric_sweep`, `run_angular_sweep`, `ParametricSweepResult` |

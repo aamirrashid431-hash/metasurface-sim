@@ -426,6 +426,127 @@ class SimulationResult:
     meshes: list[RWGMesh] = field(default_factory=list, repr=False)
     j_coeffs: np.ndarray | None = field(default=None, repr=False)
 
+    @property
+    def eta_cpc_x(self) -> np.ndarray:
+        """True reflected cross-polarization power conversion efficiency |R_yx|^2 (not loss-normalized)."""
+        return np.abs(self.r_yx) ** 2
+
+    @property
+    def eta_cpc_y(self) -> np.ndarray:
+        """True reflected cross-polarization power conversion efficiency |R_xy|^2 (not loss-normalized)."""
+        return np.abs(self.r_xy) ** 2
+
+    @property
+    def per_ref_x_db(self) -> np.ndarray:
+        """Reflection Polarization Extinction Ratio (dB) for x-pol: 20*log10(|R_xx + j*R_yx| / |R_xx - j*R_yx|)."""
+        num = np.maximum(np.abs(self.r_xx + 1j * self.r_yx), 1e-12)
+        den = np.maximum(np.abs(self.r_xx - 1j * self.r_yx), 1e-12)
+        return 20.0 * np.log10(num / den)
+
+    @property
+    def per_ref_y_db(self) -> np.ndarray:
+        """Reflection Polarization Extinction Ratio (dB) for y-pol: 20*log10(|R_xy + j*R_yy| / |R_xy - j*R_yy|)."""
+        num = np.maximum(np.abs(self.r_xy + 1j * self.r_yy), 1e-12)
+        den = np.maximum(np.abs(self.r_xy - 1j * self.r_yy), 1e-12)
+        return 20.0 * np.log10(num / den)
+
+    def polarization_angle_sweep(
+        self,
+        phi_pol_deg: list[float] | np.ndarray,
+    ) -> dict[float, dict[str, np.ndarray]]:
+        """Analytically sweep incident linear polarization angle phi_pol (deg from +x) at zero extra solve cost.
+
+        Exact at normal incidence (theta_deg == 0). Returns per-angle r_co, r_cr, t_co, t_cr,
+        a_co, a_true, and pcr arrays.
+        """
+        out: dict[float, dict[str, np.ndarray]] = {}
+        for ang in phi_pol_deg:
+            rad = math.radians(float(ang))
+            c = math.cos(rad)
+            s = math.sin(rad)
+            er_x = self.r_xx * c + self.r_xy * s
+            er_y = self.r_yx * c + self.r_yy * s
+            et_x = self.t_xx * c + self.t_xy * s
+            et_y = self.t_yx * c + self.t_yy * s
+
+            r_co = c * er_x + s * er_y
+            r_cr = -s * er_x + c * er_y
+            t_co = c * et_x + s * et_y
+            t_cr = -s * et_x + c * et_y
+
+            p_gr_r = (c * c) * self.p_grating_ref_x + (s * s) * self.p_grating_ref_y
+            p_gr_t = (c * c) * self.p_grating_trans_x + (s * s) * self.p_grating_trans_y
+
+            abs_rco2 = np.abs(r_co) ** 2
+            abs_rcr2 = np.abs(r_cr) ** 2
+            abs_tco2 = np.abs(t_co) ** 2
+            abs_tcr2 = np.abs(t_cr) ** 2
+
+            a_co = 1.0 - abs_rco2 - abs_tco2
+            a_true = 1.0 - abs_rco2 - abs_rcr2 - abs_tco2 - abs_tcr2 - p_gr_r - p_gr_t
+            pcr = np.where(
+                abs_rco2 + abs_rcr2 > 1e-24,
+                abs_rcr2 / np.maximum(abs_rco2 + abs_rcr2, 1e-24),
+                0.0,
+            )
+            out[float(ang)] = {
+                "r_co": r_co,
+                "r_cr": r_cr,
+                "t_co": t_co,
+                "t_cr": t_cr,
+                "a_co": a_co,
+                "a_true": a_true,
+                "pcr": pcr,
+            }
+        return out
+
+    def floquet_diffraction_angles(
+        self,
+        period_x_m: float,
+        period_y_m: float,
+        max_order: int = 2,
+    ) -> list[dict[str, object]]:
+        """Compute cut-on frequencies and diffraction angles theta_mn(f) for propagating higher-order Floquet modes."""
+        from metasurface_sim.constants import C0
+
+        theta_rad = math.radians(self.theta_deg)
+        phi_rad = math.radians(self.phi_deg)
+        st_cp = math.sin(theta_rad) * math.cos(phi_rad)
+        st_sp = math.sin(theta_rad) * math.sin(phi_rad)
+
+        modes_info: list[dict[str, object]] = []
+        for m in range(-max_order, max_order + 1):
+            for n in range(-max_order, max_order + 1):
+                if m == 0 and n == 0:
+                    continue
+                gx = m / period_x_m
+                gy = n / period_y_m
+                lam = C0 / (self.freqs_ghz * 1e9)
+                sin_mn = np.hypot(st_cp + gx * lam, st_sp + gy * lam)
+                propagating = sin_mn < 1.0
+                if not np.any(propagating):
+                    continue
+                theta_mn_deg = np.where(
+                    propagating, np.degrees(np.arcsin(np.clip(sin_mn, 0.0, 1.0))), np.nan
+                )
+                a_q = gx * gx + gy * gy
+                b_q = 2.0 * (st_cp * gx + st_sp * gy)
+                c_q = math.sin(theta_rad) ** 2 - 1.0
+                disc = max(0.0, b_q * b_q - 4.0 * a_q * c_q)
+                lam_cut = (-b_q + math.sqrt(disc)) / (2.0 * a_q)
+                f_cut_ghz = (C0 / lam_cut) * 1e-9 if lam_cut > 0 else float("inf")
+                modes_info.append(
+                    {
+                        "m": m,
+                        "n": n,
+                        "f_cuton_ghz": round(float(f_cut_ghz), 4),
+                        "theta_mn_deg": theta_mn_deg,
+                        "propagating_mask": propagating,
+                    }
+                )
+        modes_info.sort(key=lambda d: float(d["f_cuton_ghz"]))  # type: ignore[arg-type]
+        return modes_info
+
     def summary_dict(self) -> dict[str, float | int | str]:
         return {
             "stack_name": self.stack_name,
@@ -439,6 +560,7 @@ class SimulationResult:
             "max_a_co_x": float(np.max(self.a_co_x)),
             "max_a_true_x": float(np.max(self.a_true_x)),
             "max_pcr_x": float(np.max(self.pcr_x)),
+            "max_eta_cpc_x": float(np.max(self.eta_cpc_x)),
             "max_at_lin_x": float(np.max(np.abs(self.at_lin_x))),
             "max_passivity_violation": self.max_passivity_violation,
             "max_reciprocity_error": self.max_reciprocity_error,
@@ -461,13 +583,23 @@ def _axial_ratio_db(ex: np.ndarray, ey: np.ndarray) -> np.ndarray:
 # =============================================================================
 
 
-def build_floquet_indices(n_harmonics: int) -> tuple[np.ndarray, np.ndarray]:
-    """Build 2D Floquet mode index arrays (m, n) in [-M..M]^2 with (0, 0) placed strictly at index 0."""
+def build_floquet_indices(
+    n_harmonics: int,
+    *,
+    circular: bool = False,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Build 2D Floquet mode index arrays (m, n) with (0, 0) placed strictly at index 0.
+
+    If circular=True, keeps m^2 + n^2 <= M^2 (~22% fewer modes with isotropic spatial cutoff).
+    """
     m_list = [0]
     n_list = [0]
+    m2_max = n_harmonics * n_harmonics
     for m in range(-n_harmonics, n_harmonics + 1):
         for n in range(-n_harmonics, n_harmonics + 1):
             if m == 0 and n == 0:
+                continue
+            if circular and (m * m + n * n > m2_max):
                 continue
             m_list.append(m)
             n_list.append(n)
@@ -483,6 +615,8 @@ def solve_rwg_mom(
     n_harmonics: int | None = None,
     h_max: float | None = None,
     store_currents: bool = False,
+    circular_truncation: bool = False,
+    incidence_side: str = "top",
 ) -> SimulationResult:
     """Solve a multilayer periodic metasurface using Conformal Periodic RWG EFIE-MoM.
 
@@ -497,14 +631,20 @@ def solve_rwg_mom(
     phi_deg : float
         Azimuthal incidence angle in degrees.
     n_harmonics : int | None
-        Floquet truncation order M; uses (2*M + 1)^2 spatial harmonics.
+        Floquet truncation order M; uses (2*M + 1)^2 spatial harmonics (or circular m^2+n^2<=M^2).
         If None, automatically selects M >= 8 satisfying the spectral-domain MoM
-        relative convergence condition ((2*M + 1)^2 >= 3 * max_plane_edges).
+        relative convergence condition (N_modes >= 3 * max_plane_edges, up to M=30).
     h_max : float | None
         Maximum conformal triangle edge length in meters (default: max(Px, Py) / 12).
     store_currents : bool
         If True, retain solved RWG current vectors (Nf, N_total_edges, 2) in result.j_coeffs.
+    circular_truncation : bool
+        If True, use circular Floquet truncation m^2 + n^2 <= M^2 (~22% fewer modes).
+    incidence_side : {"top", "bottom"}
+        Illuminated side ("top" = -z propagation; "bottom" = +z propagation for ungrounded stacks).
     """
+    import warnings
+
     t_start = time.perf_counter()
     freqs = np.asarray(freqs_ghz, dtype=np.float64)
     n_freqs = freqs.shape[0]
@@ -512,6 +652,10 @@ def solve_rwg_mom(
         raise ValueError("freqs_ghz must contain at least one frequency.")
     if not (0.0 <= theta_deg < 89.0):
         raise ValueError(f"theta_deg must be in [0, 89), got {theta_deg}.")
+    if incidence_side not in ("top", "bottom"):
+        raise ValueError(f"incidence_side must be 'top' or 'bottom', got {incidence_side!r}.")
+    if incidence_side == "bottom" and stack.has_ground_plane:
+        raise ValueError("incidence_side='bottom' requires an ungrounded stack (has_ground_plane=False).")
 
     px = stack.period_x_m
     py = stack.period_y_m
@@ -551,10 +695,20 @@ def solve_rwg_mom(
         max_plane_edges = max(max_plane_edges, msh.num_edges)
 
     if n_harmonics is None:
-        # Enforce spectral relative convergence: (2*M+1)^2 >= 3 * max_plane_edges, clamped to [8, 18]
+        # Enforce spectral relative convergence: N_modes >= 3 * max_plane_edges, up to M=30
         min_modes = max(289, 3 * max_plane_edges)
-        m_auto = int(math.ceil(0.5 * (math.sqrt(min_modes) - 1.0)))
-        n_harmonics = max(8, min(18, m_auto))
+        if circular_truncation:
+            m_auto = int(math.ceil(math.sqrt(min_modes / math.pi)))
+        else:
+            m_auto = int(math.ceil(0.5 * (math.sqrt(min_modes) - 1.0)))
+        n_harmonics = max(8, min(30, m_auto))
+        if m_auto > 30:
+            warnings.warn(
+                f"Auto Floquet order capped at M=30 (plane has {max_plane_edges} edges; "
+                f"recommended M>={m_auto} for N_modes >= 3*N_edges relative convergence).",
+                UserWarning,
+                stacklevel=2,
+            )
 
     # Precompute lumped-port coupling vectors per plane
     plane_lumped_vecs = [build_lumped_port_vectors(msh) for msh in meshes]
@@ -562,16 +716,13 @@ def solve_rwg_mom(
     # Map vertical vias to nearest RWG edges on their connected top plane (if any)
     via_bindings: list[tuple[ViaSpec, int, list[int], float]] = []
     if stack.vias and total_edges > 0:
-        # Compute interface z-coordinates
         z_ifaces = [0.0]
         for layer in stack.dielectric_layers:
             z_ifaces.append(z_ifaces[-1] + layer.thickness_m)
         for via in stack.vias:
             z_h = abs(z_ifaces[via.to_interface] - z_ifaces[via.from_interface])
-            # Attach to plane located at to_interface
             for p_idx, msh in enumerate(meshes):
                 if msh.interface_idx == via.to_interface and msh.num_edges > 0:
-                    # Find closest edges to (via.x_m, via.y_m) within max(3*radius, h_max)
                     mids = 0.5 * (msh.vertices[msh.edge_v0] + msh.vertices[msh.edge_v1])
                     dists = np.hypot(mids[:, 0] - via.x_m, mids[:, 1] - via.y_m)
                     k_near = min(3, msh.num_edges)
@@ -580,8 +731,15 @@ def solve_rwg_mom(
                     break
 
     # 2. Build Floquet spatial-harmonic grid (supports rectangular, hexagonal, and oblique Bravais lattices)
-    m_idx, n_idx = build_floquet_indices(n_harmonics)
+    m_idx, n_idx = build_floquet_indices(n_harmonics, circular=circular_truncation)
     n_modes = m_idx.shape[0]
+    if max_plane_edges > 250 and n_modes < 2 * max_plane_edges:
+        warnings.warn(
+            f"Spectral relative convergence warning: n_modes={n_modes} < 2*max_plane_edges "
+            f"({2 * max_plane_edges}). Increase n_harmonics to avoid spurious resonance shift.",
+            UserWarning,
+            stacklevel=2,
+        )
     gx, gy = lat.floquet_wavevectors(m_idx, n_idx)
 
     # Normal incidence optimization: k_mn is frequency-independent!
@@ -660,7 +818,9 @@ def solve_rwg_mom(
         ky = ky0 + gy
 
         # Compute exact multilayer spectral Green's dyadic
-        spec = compute_multilayer_greens(stack, f_ghz, kx, ky, active_interfaces)
+        spec = compute_multilayer_greens(
+            stack, f_ghz, kx, ky, active_interfaces, incidence_side=incidence_side
+        )
 
         # Bare-stack specular fields for the two incident polarizations:
         # e_ref_0, e_trans_0 have shape (2, 2): [cart_comp, inc_pol]
@@ -795,7 +955,7 @@ def solve_rwg_mom(
                 jx_tilde = fx_list[q_idx].T @ j_q  # (Nm, 2)
                 jy_tilde = fy_list[q_idx].T @ j_q  # (Nm, 2)
 
-                zt = spec.z_to_top[slot_q]  # (Nm, 2, 2)
+                zt = spec.z_to_top[slot_q] if incidence_side == "top" else spec.z_to_bot[slot_q]
                 e_ref_modes[:, 0, :] -= inv_area * (
                     zt[:, 0, 0:1] * jx_tilde + zt[:, 0, 1:2] * jy_tilde
                 )
@@ -804,7 +964,7 @@ def solve_rwg_mom(
                 )
 
                 if not stack.has_ground_plane:
-                    zb = spec.z_to_bot[slot_q]
+                    zb = spec.z_to_bot[slot_q] if incidence_side == "top" else spec.z_to_top[slot_q]
                     e_trans_modes[:, 0, :] -= inv_area * (
                         zb[:, 0, 0:1] * jx_tilde + zb[:, 0, 1:2] * jy_tilde
                     )
@@ -917,9 +1077,10 @@ def solve_rwg_mom(
     phase_diff_uv_deg = np.degrees(np.angle(r_uu / np.where(np.abs(r_vv) > 1e-24, r_vv, 1e-24)))
 
     max_passivity_violation = float(max(0.0, float(np.max(-a_true_x)), float(np.max(-a_true_y))))
-    max_reciprocity_error = float(
-        max(float(np.max(np.abs(r_xy - r_yx))), float(np.max(np.abs(t_xy - t_yx))))
-    )
+    # Lorentz reflection reciprocity at normal incidence: R_xy == R_yx
+    # (Forward transmission T_xy != T_yx is physically required for chiral asymmetric transmission;
+    #  verify transmission reciprocity via bi-directional T_xy(top) == T_yx(bottom)!)
+    max_reciprocity_error = float(np.max(np.abs(r_xy - r_yx)))
 
     elapsed_s = time.perf_counter() - t_start
 

@@ -104,6 +104,50 @@ class SlotMFIEBackend(SolverBackend):
         return solve_slot_mfie(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, **kwargs)
 
 
+class ApertureMFIEBackend(SolverBackend):
+    """Native v1.1.0 Aperture Periodic MFIE-MoM backend (`solve_aperture_mfie`)."""
+
+    def capabilities(self) -> BackendCapabilities:
+        return BackendCapabilities(
+            name="aperture_mfie",
+            paradigm="mom_ie",
+            license="MIT",
+            isolated_subprocess=False,
+            time_convention="exp_plus_jwt",
+            supports_gpu=False,
+            supports_oblique=True,
+            supports_anisotropic=False,
+            supports_gyrotropic=False,
+            supports_skewed_lattice=False,
+            supports_lumped_ports=False,
+            supports_volumetric_3d=False,
+            supports_time_domain=False,
+            supports_slot_mfie=True,
+            description="Aperture Periodic MFIE-MoM meshing open slots of perforated conducting screens.",
+        )
+
+    def is_available(self) -> bool:
+        return True
+
+    def version(self) -> str | None:
+        return "2.0.0-native"
+
+    def solve(
+        self,
+        stack: MetasurfaceStack,
+        freqs_ghz: np.ndarray | list[float],
+        *,
+        theta_deg: float = 0.0,
+        phi_deg: float = 0.0,
+        device: ComputeDevice = "auto",
+        **kwargs: Any,
+    ) -> SimulationResult:
+        from metasurface_sim.solvers.aperture_mfie import solve_aperture_mfie
+
+        resolve_device(device, supports_gpu=False)
+        return solve_aperture_mfie(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, **kwargs)
+
+
 class RCWABackend(SolverBackend):
     """Native Enhanced 2D / Anisotropic Li-Factorized RCWA backend."""
 

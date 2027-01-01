@@ -35,7 +35,7 @@ MANUAL_DIR = DOCS_DIR / "manual"
 OUT_MD = DOCS_DIR / "USER_MANUAL.md"
 OUT_HTML = DOCS_DIR / "USER_MANUAL.html"
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 def slugify_github(text: str) -> str:
@@ -109,7 +109,7 @@ def build_unified_markdown(chapters: list[tuple[Path, str]]) -> str:
 
 > **Hybrid Full-Wave Python Electromagnetic Simulator for Periodic Microwave & Terahertz Metasurfaces**
 > **Version:** `v{VERSION}` | **Time-Harmonic Convention:** $e^{{+j\\omega t}}$ | **Build Date:** `{build_date}`
-> **Solvers:** Conformal Periodic RWG EFIE-MoM · 2D Anisotropic Li-RCWA · 3D Volumetric NGSolve $H(\\text{{curl}})$ FEM
+> **Solvers:** Conformal Periodic RWG EFIE-MoM · Aperture MFIE-MoM · 2D Anisotropic Li-RCWA · 3D Volumetric NGSolve $H(\\text{{curl}})$ FEM
 > **Interactive HTML Edition:** Open [`docs/USER_MANUAL.html`](USER_MANUAL.html) in any browser for sidebar navigation, full-text search, KaTeX math rendering, interactive Mermaid diagrams, and offline embedded figures.
 
 ---

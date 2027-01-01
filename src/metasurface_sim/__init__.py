@@ -138,6 +138,7 @@ from metasurface_sim.solvers.ewald import (
     ewald_spectral_cutoff_estimate,
     optimal_ewald_parameter,
 )
+from metasurface_sim.solvers.aperture_mfie import solve_aperture_mfie
 from metasurface_sim.solvers.fem_ngsolve import HAS_NGSOLVE, solve_fem_ngsolve
 from metasurface_sim.solvers.multilayer_green import (
     MultilayerSpectralData,
@@ -216,6 +217,7 @@ __all__ = [
     "compute_multilayer_greens",
     "SimulationResult",
     "solve_rwg_mom",
+    "solve_aperture_mfie",
     "solve_slot_mfie",
     "solve_rcwa",
     "solve_berreman_tmm",

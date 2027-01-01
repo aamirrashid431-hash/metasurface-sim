@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "metasurface-sim"
 version = "2.0.0"
-description = "Publication-grade multi-paradigm Python metasurface EM simulator (RWG EFIE-MoM, Slot MFIE, Ewald, Berreman 4x4 TMM, Li-RCWA, 3D FEM, Palace/openEMS/Meep bridges)."
+description = "Publication-grade multi-paradigm Python metasurface EM simulator (RWG EFIE-MoM, Aperture/Slot MFIE, Ewald, Berreman 4x4 TMM, Li-RCWA, 3D FEM, Palace/openEMS/Meep bridges)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

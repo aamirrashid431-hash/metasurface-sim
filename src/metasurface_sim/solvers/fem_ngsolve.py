@@ -466,9 +466,7 @@ def solve_fem_ngsolve(
     phase_diff_uv_deg = np.degrees(np.angle(r_uu / np.where(np.abs(r_vv) > 1e-24, r_vv, 1e-24)))
 
     max_passivity_violation = float(max(0.0, float(np.max(-a_true_x)), float(np.max(-a_true_y))))
-    max_reciprocity_error = float(
-        max(float(np.max(np.abs(r_xy - r_yx))), float(np.max(np.abs(t_xy - t_yx))))
-    )
+    max_reciprocity_error = float(np.max(np.abs(r_xy - r_yx)))
 
     return SimulationResult(
         stack_name=stack.name,

@@ -10,11 +10,12 @@ from typing import Any, Literal
 import numpy as np
 
 from metasurface_sim.geometry.cad import MetasurfaceStack
+from metasurface_sim.solvers.aperture_mfie import solve_aperture_mfie
 from metasurface_sim.solvers.fem_ngsolve import solve_fem_ngsolve
 from metasurface_sim.solvers.rcwa import solve_rcwa
 from metasurface_sim.solvers.rwg_mom import SimulationResult, solve_rwg_mom
 
-SolverName = Literal["rwg_mom", "rcwa", "fem"]
+SolverName = Literal["rwg_mom", "aperture_mfie", "rcwa", "fem"]
 
 
 # =============================================================================
@@ -485,7 +486,7 @@ def run_convergence_study(
     steps: list[ConvergenceStep] = []
     prev_curve: np.ndarray | None = None
 
-    if solver == "rwg_mom":
+    if solver in ("rwg_mom", "aperture_mfie"):
         p_name = "n_harmonics"
         vals = param_values if param_values is not None else [8, 12, 16, 20]
     elif solver == "rcwa":
@@ -499,6 +500,9 @@ def run_convergence_study(
     for val in vals:
         if solver == "rwg_mom":
             res = solve_rwg_mom(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, n_harmonics=int(val))
+            dof = res.num_edges
+        elif solver == "aperture_mfie":
+            res = solve_aperture_mfie(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, n_harmonics=int(val))
             dof = res.num_edges
         elif solver == "rcwa":
             res = solve_rcwa(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, n_harmonics=int(val))

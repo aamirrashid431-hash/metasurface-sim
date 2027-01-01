@@ -342,6 +342,7 @@ class MetasurfaceStack:
     planes: list[PatternedPlane] = field(default_factory=list)
     has_ground_plane: bool = True
     ground_conductor: ConductorMaterial = field(default_factory=PEC)
+    ground_thickness_m: float = 35e-6
     vias: list[ViaSpec] = field(default_factory=list)
     description: str = ""
     doi: Optional[str] = None

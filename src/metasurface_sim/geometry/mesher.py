@@ -104,12 +104,132 @@ def _point_key(x: float, y: float, snap_tol: float) -> tuple[int, int]:
     return (int(round(x / snap_tol)), int(round(y / snap_tol)))
 
 
+def _build_wall_grid(coords: list[float], h_max: float, tol: float) -> list[float]:
+    """Deduplicate sorted 1D wall coordinates and subdivide intervals > h_max uniformly."""
+    if not coords:
+        return []
+    s = sorted(coords)
+    uniq: list[float] = [s[0]]
+    for val in s[1:]:
+        if val - uniq[-1] > tol:
+            uniq.append(val)
+    grid: list[float] = [uniq[0]]
+    for a, b in zip(uniq[:-1], uniq[1:]):
+        span = b - a
+        n_sub = max(1, int(math.ceil(span / h_max)))
+        for k in range(1, n_sub + 1):
+            grid.append(a + (span * k) / n_sub)
+    return grid
+
+
+def _segmentize_ring_periodic(
+    coords: list[tuple[float, float]],
+    px: float,
+    py: float,
+    h_max: float,
+    wall_tol: float,
+    x_wall_ygrid: list[float],
+    y_wall_xgrid: list[float],
+) -> list[tuple[float, float]]:
+    """Subdivide a closed polygon ring with synchronized Steiner nodes on periodic walls."""
+    if len(coords) < 3:
+        return coords
+    out: list[tuple[float, float]] = []
+    half_x = 0.5 * px
+    half_y = 0.5 * py
+
+    for p0, p1 in zip(coords[:-1], coords[1:]):
+        x0, y0 = float(p0[0]), float(p0[1])
+        x1, y1 = float(p1[0]), float(p1[1])
+        out.append((x0, y0))
+
+        # Check if edge lies on x = +/- Px/2
+        if abs(abs(x0) - half_x) < wall_tol and abs(abs(x1) - half_x) < wall_tol and x0 * x1 > 0:
+            x_w = half_x if x0 > 0 else -half_x
+            lo, hi = (y0, y1) if y0 < y1 else (y1, y0)
+            pts = [y for y in x_wall_ygrid if lo + wall_tol < y < hi - wall_tol]
+            if y1 < y0:
+                pts.reverse()
+            for y_m in pts:
+                out.append((x_w, y_m))
+        # Check if edge lies on y = +/- Py/2
+        elif abs(abs(y0) - half_y) < wall_tol and abs(abs(y1) - half_y) < wall_tol and y0 * y1 > 0:
+            y_w = half_y if y0 > 0 else -half_y
+            lo, hi = (x0, x1) if x0 < x1 else (x1, x0)
+            pts = [x for x in y_wall_xgrid if lo + wall_tol < x < hi - wall_tol]
+            if x1 < x0:
+                pts.reverse()
+            for x_m in pts:
+                out.append((x_m, y_w))
+        else:
+            # Interior or slot edge: subdivide uniformly to <= h_max
+            seg_len = math.hypot(x1 - x0, y1 - y0)
+            n_sub = max(1, int(math.ceil(seg_len / h_max)))
+            for k in range(1, n_sub):
+                t = k / n_sub
+                out.append((x0 + t * (x1 - x0), y0 + t * (y1 - y0)))
+
+    out.append(out[0])
+    return out
+
+
+def _synchronize_periodic_polygons(
+    polys: list[Polygon],
+    px: float,
+    py: float,
+    h_max: float,
+    snap_tol: float,
+) -> list[Polygon]:
+    """Ensure opposite periodic walls share identical 1D vertex coordinates across all overlaps."""
+    if not polys:
+        return []
+    wall_tol = snap_tol * 20.0
+    half_x = 0.5 * px
+    half_y = 0.5 * py
+
+    x_wall_ys: list[float] = []
+    y_wall_xs: list[float] = []
+
+    def collect_ring(ring_coords: list[tuple[float, float]]) -> None:
+        for p0, p1 in zip(ring_coords[:-1], ring_coords[1:]):
+            x0, y0 = float(p0[0]), float(p0[1])
+            x1, y1 = float(p1[0]), float(p1[1])
+            if abs(abs(x0) - half_x) < wall_tol and abs(abs(x1) - half_x) < wall_tol and x0 * x1 > 0:
+                x_wall_ys.extend([y0, y1])
+            if abs(abs(y0) - half_y) < wall_tol and abs(abs(y1) - half_y) < wall_tol and y0 * y1 > 0:
+                y_wall_xs.extend([x0, x1])
+
+    for poly in polys:
+        collect_ring(list(poly.exterior.coords))
+        for hole in poly.interiors:
+            collect_ring(list(hole.coords))
+
+    x_wall_ygrid = _build_wall_grid(x_wall_ys, h_max=h_max, tol=wall_tol)
+    y_wall_xgrid = _build_wall_grid(y_wall_xs, h_max=h_max, tol=wall_tol)
+
+    synced: list[Polygon] = []
+    for poly in polys:
+        ext = _segmentize_ring_periodic(
+            list(poly.exterior.coords), px, py, h_max, wall_tol, x_wall_ygrid, y_wall_xgrid
+        )
+        holes = [
+            _segmentize_ring_periodic(
+                list(h.coords), px, py, h_max, wall_tol, x_wall_ygrid, y_wall_xgrid
+            )
+            for h in poly.interiors
+        ]
+        synced.append(Polygon(ext, holes))
+    return synced
+
+
 def _triangulate_polygons(
     polys: list[Polygon],
     h_max: float,
     snap_tol: float,
+    px: float | None = None,
+    py: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Densify boundaries to <= h_max, run GEOS Constrained Delaunay, and return welded (V, T)."""
+    """Densify boundaries to <= h_max (synchronized across periodic walls), run GEOS CDT, return (V, T)."""
     vert_map: dict[tuple[int, int], int] = {}
     verts: list[tuple[float, float]] = []
     tris: list[tuple[int, int, int]] = []
@@ -123,8 +243,13 @@ def _triangulate_polygons(
             verts.append((float(x), float(y)))
         return idx
 
-    for poly in polys:
-        seg_poly = shapely.segmentize(poly, max_segment_length=h_max)
+    work_polys = (
+        _synchronize_periodic_polygons(polys, px=px, py=py, h_max=h_max, snap_tol=snap_tol)
+        if (px is not None and py is not None)
+        else [shapely.segmentize(poly, max_segment_length=h_max) for poly in polys]
+    )
+
+    for seg_poly in work_polys:
         cdt = shapely.constrained_delaunay_triangles(seg_poly)
         for tri_geom in cdt.geoms:
             coords = list(tri_geom.exterior.coords)[:3]
@@ -331,7 +456,9 @@ def mesh_patterned_plane(
     if plane.lumped_ports:
         polys = _split_by_ports(polys, plane.lumped_ports)
 
-    verts, tris = _triangulate_polygons(polys, h_max=target_h, snap_tol=snap_tol)
+    verts, tris = _triangulate_polygons(
+        polys, h_max=target_h, snap_tol=snap_tol, px=period_x_m, py=period_y_m
+    )
     verts, tris = _refine_longest_edge_bisection(
         verts, tris, h_max=target_h, px=period_x_m, py=period_y_m, snap_tol=snap_tol
     )

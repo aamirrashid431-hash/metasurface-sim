@@ -69,6 +69,7 @@ def _solve_1d_tl_scalar(
     z_ground: complex | None,
     has_ground_plane: bool,
     active_ifaces: list[int],
+    incidence_side: str = "top",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Solve 1D transmission line for one polarization (TE or TM) vectorized over all Nm modes.
 
@@ -79,9 +80,9 @@ def _solve_1d_tl_scalar(
       z_pq:      (Np, Np, Nm) scalar Z_pq between active interfaces
       z_top_q:   (Np, Nm)     voltage at z_N^+ per unit (-J_s) at interface q
       z_bot_q:   (Np, Nm)     voltage at z_0^- per unit (-J_s) at interface q (0 if grounded)
-      r_bare_m:  (Nm,)        bare reflection coefficient at z_N^+
-      t_bare_m:  (Nm,)        bare transmission coefficient at z_0^- (0 if grounded)
-      v_bare_p:  (Np, Nm)     bare voltage at active interfaces per unit incident wave at z_N^+
+      r_bare_m:  (Nm,)        bare reflection coefficient at illuminated side
+      t_bare_m:  (Nm,)        bare transmission coefficient at opposite side (0 if grounded)
+      v_bare_p:  (Np, Nm)     bare voltage at active interfaces per unit incident wave
     """
     n_layers = len(y_layers)
     n_modes = y_top.shape[0]
@@ -94,11 +95,6 @@ def _solve_1d_tl_scalar(
     # ------------------------------------------------------------------
     # 1. Downward reflection sweep: bottom (0) -> top (N)
     # ------------------------------------------------------------------
-    # For each layer l in 0..N-1:
-    #   gamma_dn_bot[l]: reflection at z_l looking down from inside layer l
-    #   gamma_dn_top[l]: reflection at z_{l+1} looking down from inside layer l
-    # Plus for upper half-space (virtual layer N):
-    #   gamma_dn_upper: reflection at z_N looking down from upper free space (= R_bare)
     gamma_dn_bot: list[np.ndarray] = [np.zeros(n_modes, dtype=np.complex128) for _ in range(n_layers)]
     gamma_dn_top: list[np.ndarray] = [np.zeros(n_modes, dtype=np.complex128) for _ in range(n_layers)]
 
@@ -107,7 +103,6 @@ def _solve_1d_tl_scalar(
         if has_ground_plane:
             if z_ground is None or abs(z_ground) < 1e-18:
                 return np.full(n_modes, -1.0 + 0.0j, dtype=np.complex128)
-            # Gamma = (Y_ref * Z_g - 1) / (Y_ref * Z_g + 1)
             yz = y_ref * z_ground
             return (yz - 1.0) / (yz + 1.0)
         assert y_bot is not None
@@ -130,8 +125,6 @@ def _solve_1d_tl_scalar(
     # ------------------------------------------------------------------
     # 2. Upward reflection sweep: top (N) -> bottom (0)
     # ------------------------------------------------------------------
-    # gamma_up_top[l]: reflection at z_{l+1} looking up from inside layer l
-    # gamma_up_bot[l]: reflection at z_l looking up from inside layer l
     gamma_up_top: list[np.ndarray] = [np.zeros(n_modes, dtype=np.complex128) for _ in range(n_layers)]
     gamma_up_bot: list[np.ndarray] = [np.zeros(n_modes, dtype=np.complex128) for _ in range(n_layers)]
 
@@ -145,30 +138,50 @@ def _solve_1d_tl_scalar(
             gamma_up_bot[l] = gamma_up_top[l] * (p_layers[l] ** 2)
 
     # ------------------------------------------------------------------
-    # 3. Bare-stack voltages at all interfaces (unit incident wave at z_N^+)
+    # 3. Bare-stack voltages at all interfaces (top or bottom incidence)
     # ------------------------------------------------------------------
-    r_bare_m = gamma_dn_upper
     v_bare_all = np.zeros((n_ifaces, n_modes), dtype=np.complex128)
-    v_bare_all[n_layers] = 1.0 + gamma_dn_upper
-
-    if n_layers > 0:
-        # Downward wave amplitude A_minus at top of layer N-1
-        r_top = fresnel_r(y_top, y_layers[n_layers - 1])
-        a_minus = (1.0 + r_top) / (1.0 + r_top * gamma_dn_top[n_layers - 1])
-        for l in range(n_layers - 1, -1, -1):
-            # Arrives at bottom of layer l (interface l)
-            a_bot = a_minus * p_layers[l]
-            v_bare_all[l] = a_bot * (1.0 + gamma_dn_bot[l])
-            if l > 0:
-                r_int = fresnel_r(y_layers[l], y_layers[l - 1])
-                a_minus = a_bot * (1.0 + r_int) / (1.0 + r_int * gamma_dn_top[l - 1])
-
-    t_bare_m = np.zeros(n_modes, dtype=np.complex128) if has_ground_plane else v_bare_all[0].copy()
+    if incidence_side == "top":
+        r_bare_m = gamma_dn_upper
+        v_bare_all[n_layers] = 1.0 + gamma_dn_upper
+        if n_layers > 0:
+            r_top = fresnel_r(y_top, y_layers[n_layers - 1])
+            a_minus = (1.0 + r_top) / (1.0 + r_top * gamma_dn_top[n_layers - 1])
+            for l in range(n_layers - 1, -1, -1):
+                a_bot = a_minus * p_layers[l]
+                v_bare_all[l] = a_bot * (1.0 + gamma_dn_bot[l])
+                if l > 0:
+                    r_int = fresnel_r(y_layers[l], y_layers[l - 1])
+                    a_minus = a_bot * (1.0 + r_int) / (1.0 + r_int * gamma_dn_top[l - 1])
+        t_bare_m = np.zeros(n_modes, dtype=np.complex128) if has_ground_plane else v_bare_all[0].copy()
+    elif incidence_side == "bottom":
+        if has_ground_plane:
+            raise ValueError("Bottom incidence ('bottom') is only valid for ungrounded stacks (has_ground_plane=False).")
+        assert y_bot is not None
+        if n_layers == 0:
+            gamma_up_lower = fresnel_r(y_bot, y_top)
+            r_bare_m = gamma_up_lower
+            v_bare_all[0] = 1.0 + gamma_up_lower
+            t_bare_m = v_bare_all[0].copy()
+        else:
+            r_bot = fresnel_r(y_bot, y_layers[0])
+            gamma_up_lower = (r_bot + gamma_up_bot[0]) / (1.0 + r_bot * gamma_up_bot[0])
+            r_bare_m = gamma_up_lower
+            v_bare_all[0] = 1.0 + gamma_up_lower
+            b_plus = (1.0 + r_bot) / (1.0 + r_bot * gamma_up_bot[0])
+            for l in range(n_layers):
+                b_top = b_plus * p_layers[l]
+                v_bare_all[l + 1] = b_top * (1.0 + gamma_up_top[l])
+                if l + 1 < n_layers:
+                    r_int = fresnel_r(y_layers[l], y_layers[l + 1])
+                    b_plus = b_top * (1.0 + r_int) / (1.0 + r_int * gamma_up_bot[l + 1])
+            t_bare_m = v_bare_all[n_layers].copy()
+    else:
+        raise ValueError(f"incidence_side must be 'top' or 'bottom', got {incidence_side!r}.")
 
     # ------------------------------------------------------------------
     # 4. Full interface-to-interface impedance Green's function Z_pq
     # ------------------------------------------------------------------
-    # For each active source interface q, propagate upward (p >= q) and downward (p <= q).
     n_p = len(active_ifaces)
     z_pq = np.zeros((n_p, n_p, n_modes), dtype=np.complex128)
     z_top_q = np.zeros((n_p, n_modes), dtype=np.complex128)
@@ -180,19 +193,15 @@ def _solve_1d_tl_scalar(
         v_col = np.zeros((n_ifaces, n_modes), dtype=np.complex128)
 
         # (a) Self value Z_qq and upward propagation (p = q .. N)
-        # Reference medium immediately above interface q:
         if q == n_layers:
-            # Upper free space: gamma_up = 0, gamma_dn = gamma_dn_upper
             v_q = (1.0 + gamma_dn_upper) / (2.0 * y_top)
             v_col[q] = v_q
             z_top_q[iq] = v_q
         else:
-            # Inside layer q (just above interface q):
             g_up = gamma_up_bot[q]
             g_dn = gamma_dn_bot[q]
             b_plus = (1.0 + g_dn) / (2.0 * y_layers[q] * (1.0 - g_up * g_dn))
             v_col[q] = b_plus * (1.0 + g_up)
-            # Propagate upward through layers l = q .. N-1
             for l in range(q, n_layers):
                 b_top = b_plus * p_layers[l]
                 v_col[l + 1] = b_top * (1.0 + gamma_up_top[l])
@@ -203,7 +212,6 @@ def _solve_1d_tl_scalar(
 
         # (b) Downward propagation (p = q-1 .. 0)
         if q > 0:
-            # Reference medium immediately below interface q is layer q-1:
             g_up_top = gamma_up_top[q - 1]
             g_dn_top = gamma_dn_top[q - 1]
             a_minus = (1.0 + g_up_top) / (2.0 * y_layers[q - 1] * (1.0 - g_up_top * g_dn_top))
@@ -229,6 +237,8 @@ def compute_multilayer_greens(
     kx: np.ndarray,
     ky: np.ndarray,
     active_interfaces: list[int],
+    *,
+    incidence_side: str = "top",
 ) -> MultilayerSpectralData:
     """Compute exact multilayer spectral Green's dyadic and bare-stack response at freq_ghz.
 
@@ -302,7 +312,7 @@ def compute_multilayer_greens(
         p_layers_tm.append(np.exp(-1j * kz_tm_safe * layer.thickness_m))
 
     z_ground = (
-        stack.ground_conductor.surface_impedance(freq_ghz)
+        stack.ground_conductor.surface_impedance(freq_ghz, thickness_m=stack.ground_thickness_m)
         if stack.has_ground_plane
         else None
     )
@@ -315,6 +325,7 @@ def compute_multilayer_greens(
         z_ground=z_ground,
         has_ground_plane=stack.has_ground_plane,
         active_ifaces=active_interfaces,
+        incidence_side=incidence_side,
     )
 
     z_pq_tm, z_top_tm, z_bot_tm, r_bare_tm, t_bare_tm, v_bare_tm = _solve_1d_tl_scalar(
@@ -325,6 +336,7 @@ def compute_multilayer_greens(
         z_ground=z_ground,
         has_ground_plane=stack.has_ground_plane,
         active_ifaces=active_interfaces,
+        incidence_side=incidence_side,
     )
 
     # Helper to project (scalar_tm, scalar_te) -> 2x2 Cartesian dyadic:

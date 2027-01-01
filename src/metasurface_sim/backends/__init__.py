@@ -27,6 +27,7 @@ from metasurface_sim.backends.meep_fdtd import (
     parse_meep_result_json,
 )
 from metasurface_sim.backends.native import (
+    ApertureMFIEBackend,
     BerremanTMMBackend,
     NGSolveFEMBackend,
     RCWABackend,
@@ -48,6 +49,7 @@ from metasurface_sim.backends.palace_fem import (
 def _register_default_backends() -> None:
     for backend in (
         RWGMomBackend(),
+        ApertureMFIEBackend(),
         SlotMFIEBackend(),
         RCWABackend(),
         BerremanTMMBackend(),

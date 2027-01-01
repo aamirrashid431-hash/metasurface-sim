@@ -11,6 +11,7 @@ import numpy as np
 
 from metasurface_sim.benchmark import SolverName, extract_metric_series
 from metasurface_sim.geometry.cad import MetasurfaceStack
+from metasurface_sim.solvers.aperture_mfie import solve_aperture_mfie
 from metasurface_sim.solvers.fem_ngsolve import solve_fem_ngsolve
 from metasurface_sim.solvers.rcwa import solve_rcwa
 from metasurface_sim.solvers.rwg_mom import SimulationResult, solve_rwg_mom
@@ -96,6 +97,8 @@ def _dispatch_solver(
 ) -> SimulationResult:
     if solver == "rwg_mom":
         return solve_rwg_mom(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, **solver_kwargs)
+    if solver == "aperture_mfie":
+        return solve_aperture_mfie(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, **solver_kwargs)
     if solver == "rcwa":
         return solve_rcwa(stack, freqs_ghz, theta_deg=theta_deg, phi_deg=phi_deg, **solver_kwargs)
     if solver == "fem":
