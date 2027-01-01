@@ -42,7 +42,7 @@ class RWGMomBackend(SolverBackend):
         return True
 
     def version(self) -> str | None:
-        return "2.0.0-native"
+        return "2.1.0-native"
 
     def solve(
         self,
@@ -86,7 +86,7 @@ class SlotMFIEBackend(SolverBackend):
         return True
 
     def version(self) -> str | None:
-        return "2.0.0-native"
+        return "2.1.0-native"
 
     def solve(
         self,
@@ -130,7 +130,7 @@ class ApertureMFIEBackend(SolverBackend):
         return True
 
     def version(self) -> str | None:
-        return "2.0.0-native"
+        return "2.1.0-native"
 
     def solve(
         self,
@@ -174,7 +174,7 @@ class RCWABackend(SolverBackend):
         return True
 
     def version(self) -> str | None:
-        return "2.0.0-native"
+        return "2.1.0-native"
 
     def solve(
         self,
@@ -218,7 +218,7 @@ class BerremanTMMBackend(SolverBackend):
         return True
 
     def version(self) -> str | None:
-        return "2.0.0-native"
+        return "2.1.0-native"
 
     def solve(
         self,

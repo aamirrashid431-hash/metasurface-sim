@@ -592,7 +592,7 @@ def doctor_cmd() -> None:
 @click.option("--preset", required=True, help="Preset name to export.")
 @click.option(
     "--engine",
-    type=click.Choice(["palace", "openems", "meep"], case_sensitive=False),
+    type=click.Choice(["palace", "openems", "meep", "fmmax", "fdtdx", "treams"], case_sensitive=False),
     required=True,
     help="Target external solver engine.",
 )
@@ -603,11 +603,14 @@ def doctor_cmd() -> None:
 def export_solver_cmd(
     preset: str, engine: str, out_dir: Path, theta: float, phi: float, device: str
 ) -> None:
-    """Export standalone AWS Palace FEM, openEMS EC-FDTD, or Meep FDTD project files."""
+    """Export standalone Palace FEM, openEMS, Meep, JAX fmmax, JAX FDTDX, or treams T-Matrix projects."""
     from metasurface_sim.backends import (
+        export_fdtdx_script,
+        export_fmmax_script,
         export_meep_script,
         export_openems_script,
         export_palace_project,
+        export_treams_script,
     )
 
     info = get_preset(preset)
@@ -622,9 +625,18 @@ def export_solver_cmd(
     elif key == "openems":
         runner = export_openems_script(stack, freqs, out_dir)
         console.print(f"[green]Exported isolated openEMS EC-FDTD runner:[/green] {runner}")
-    else:
+    elif key == "meep":
         runner = export_meep_script(stack, freqs, out_dir, theta_deg=theta, phi_deg=phi)
         console.print(f"[green]Exported isolated Meep FDTD runner:[/green] {runner}")
+    elif key == "fmmax":
+        runner = export_fmmax_script(stack, freqs, out_dir, theta_deg=theta, phi_deg=phi)
+        console.print(f"[green]Exported JAX fmmax Vector-FMM runner:[/green] {runner}")
+    elif key == "fdtdx":
+        runner = export_fdtdx_script(stack, freqs, out_dir)
+        console.print(f"[green]Exported JAX FDTDX 3D GPU FDTD runner:[/green] {runner}")
+    else:
+        runner = export_treams_script(stack, freqs, out_dir, theta_deg=theta, phi_deg=phi)
+        console.print(f"[green]Exported treams T-Matrix Mie lattice runner:[/green] {runner}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
-"""Pluggable multi-paradigm solver backend registry for `metasurface-sim` v2.0.
+"""Pluggable multi-paradigm solver backend registry for `metasurface-sim` v2.1.
 
-All native MIT solvers, permissive Apache-2.0 adapters (AWS Palace), and strictly isolated
-GPL subprocess bridges (openEMS EC-FDTD, Meep FDTD) register automatically into `BACKEND_REGISTRY`.
+All native MIT solvers, permissive MIT/Apache-2.0 GPU/T-matrix adapters (AWS Palace, fmmax,
+fdtdx, treams), and strictly isolated GPL subprocess bridges (openEMS, Meep) register into
+`BACKEND_REGISTRY`.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from metasurface_sim.backends.base import (
     resolve_device,
     run_backend_analytical_gate,
 )
+from metasurface_sim.backends.fdtdx_jax import FDTDXJAXBackend, export_fdtdx_script
+from metasurface_sim.backends.fmmax_rcwa import FMMAXRCWABackend, export_fmmax_script
 from metasurface_sim.backends.meep_fdtd import (
     MeepFDTDBackend,
     export_meep_script,
@@ -44,6 +47,10 @@ from metasurface_sim.backends.palace_fem import (
     export_palace_project,
     parse_palace_floquet_csv,
 )
+from metasurface_sim.backends.treams_tmatrix import (
+    TreamsTMatrixBackend,
+    export_treams_script,
+)
 
 
 def _register_default_backends() -> None:
@@ -54,6 +61,9 @@ def _register_default_backends() -> None:
         RCWABackend(),
         BerremanTMMBackend(),
         NGSolveFEMBackend(),
+        FMMAXRCWABackend(),
+        FDTDXJAXBackend(),
+        TreamsTMatrixBackend(),
         PalaceFEMBackend(),
         OpenEMSFDTDBackend(),
         MeepFDTDBackend(),
@@ -78,13 +88,20 @@ __all__ = [
     "resolve_device",
     "run_backend_analytical_gate",
     "RWGMomBackend",
+    "ApertureMFIEBackend",
     "SlotMFIEBackend",
     "RCWABackend",
     "BerremanTMMBackend",
     "NGSolveFEMBackend",
+    "FMMAXRCWABackend",
+    "FDTDXJAXBackend",
+    "TreamsTMatrixBackend",
     "PalaceFEMBackend",
     "OpenEMSFDTDBackend",
     "MeepFDTDBackend",
+    "export_fmmax_script",
+    "export_fdtdx_script",
+    "export_treams_script",
     "export_palace_project",
     "parse_palace_floquet_csv",
     "export_openems_script",

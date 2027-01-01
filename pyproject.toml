@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "metasurface-sim"
-version = "2.0.0"
-description = "Publication-grade multi-paradigm Python metasurface EM simulator (RWG EFIE-MoM, Aperture/Slot MFIE, Ewald, Berreman 4x4 TMM, Li-RCWA, 3D FEM, Palace/openEMS/Meep bridges)."
+version = "2.1.0"
+description = "Publication-grade multi-paradigm Python metasurface EM simulator, inverse design studio, and finite-aperture metalens/RIS engine (MIT)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -16,6 +16,7 @@ dependencies = [
     "numpy>=1.26",
     "scipy>=1.12",
     "shapely>=2.0",
+    "contourpy>=1.2",
     "numba>=0.60",
     "pydantic>=2.6",
     "matplotlib>=3.8",
@@ -27,6 +28,8 @@ dependencies = [
 [project.optional-dependencies]
 fem = ["ngsolve>=6.2"]
 cad = ["ezdxf>=1.3", "gdstk>=0.9"]
+jax = ["jax>=0.4", "fmmax>=0.9"]
+tmatrix = ["treams>=0.3"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]
